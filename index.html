@@ -50,6 +50,7 @@
   <link rel="stylesheet" href="CSS_Files/certifications.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/education.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/carousel.css?v=20261124-3" />
+  <link rel="stylesheet" href="CSS_Files/media.css?v=20261201" />
   <link rel="stylesheet" href="CSS_Files/csr.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/stick-story.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/footer.css?v=20261124-3" />
@@ -352,7 +353,7 @@
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo viewer">
   <button class="lb-close" type="button" aria-label="Close">&#x2715;</button>
   <button class="lb-nav lb-prev" type="button" aria-label="Previous photo">&#8249;</button>
-  <figure class="lb-figure"><img id="lbImg" alt="" /><figcaption id="lbCaption"></figcaption></figure>
+  <figure class="lb-figure"><img id="lbImg" alt="" /><div class="lb-media" id="lbMedia" hidden></div><figcaption id="lbCaption"></figcaption></figure>
   <button class="lb-nav lb-next" type="button" aria-label="Next photo">&#8250;</button>
 </div>
 
@@ -597,6 +598,7 @@
   };
 </script>
 
+<script src="JS_Files/media.js?v=20261201"></script>
 <script>
   /* Theme toggle */
   (function () {
@@ -920,38 +922,63 @@
 
   /* Day-in-my-life animation: see JS_Files/day-story.js */
 
-  /* Shared infinite-loop carousel engine — same animation/auto-advance/pause-on-hover
-     logic used by every carousel on the site (Education, Beyond Work galleries, etc). */
+  /* Shared infinite-loop carousel engine, used by Education, Beyond Work and the
+     Achievements gallery. Photos auto-advance every 2 s (paused on hover). A video
+     slide (see JS_Files/media.js) plays muted and holds the carousel until it ends
+     or the visitor clicks Next/Prev/a dot. Videos pause when scrolled out of view
+     or when the page/tab isn't showing. */
   function initCarousel(cfg) {
     var viewport = cfg.viewport, track = cfg.track, wrap = cfg.wrap,
         dotsBar = cfg.dotsBar, btnPrev = cfg.prevBtn, btnNext = cfg.nextBtn,
         isActive = cfg.isActive || function () { return true; };
+    var M = window.PortfolioMedia;
 
-    var slides    = Array.from(track.querySelectorAll('img'));
+    var slides    = Array.from(track.children);
     var total     = slides.length;
     var current   = 0;
     var paused    = false;
     var animating = false;
     var timer     = null;
+    var lastMove  = Date.now();
+    var playing   = null;      // player of the video slide being shown
+    var showing   = false;     // was the carousel on screen at the last check
+    var seen      = M ? M.watchVisible(viewport, function () { check(); }) : { visible: true };
 
     if (dotsBar) {
       dotsBar.innerHTML = '';
-      slides.forEach(function (_, i) {
+      slides.forEach(function (sl, i) {
         var dot = document.createElement('button');
-        dot.className = 'carousel-dot' + (i === 0 ? ' active' : '');
-        dot.setAttribute('aria-label', 'Go to slide ' + (i + 1));
+        dot.className = 'carousel-dot' + (i === 0 ? ' active' : '') + (M && M.isVideoSlide(sl) ? ' is-video' : '');
+        dot.setAttribute('aria-label', 'Go to slide ' + (i + 1) + (M && M.isVideoSlide(sl) ? ' (video)' : ''));
         dot.addEventListener('click', function () { if (!animating) slideTo(i); });
         dotsBar.appendChild(dot);
       });
     }
 
     function updateDots() {
-      if (!dotsBar) return;
-      dotsBar.querySelectorAll('.carousel-dot').forEach(function (d, i) {
-        d.classList.toggle('active', i === current);
-      });
+      if (dotsBar) {
+        dotsBar.querySelectorAll('.carousel-dot').forEach(function (d, i) {
+          d.classList.toggle('active', i === current);
+        });
+      }
       if (cfg.onChange) cfg.onChange(current);
     }
+
+    function isVideo(i) { return !!(M && M.isVideoSlide(slides[i])); }
+    function onScreen() { return isActive() && seen.visible && !document.hidden; }
+
+    /* Start / pause / resume the video on the current slide. */
+    function check() {
+      var now = onScreen();
+      if (!isVideo(current) || animating) { showing = now; return; }
+      var p = M.player(slides[current]);
+      if (playing !== p) {
+        if (now) { playing = p; p.start(function done() { if (total > 1) slideTo(current + 1); else p.start(done); }); }
+      } else if (now && !showing) p.resume();
+      else if (!now && showing) p.pause();
+      showing = now;
+    }
+    function stopVideo() { if (playing) { playing.stop(); playing = null; } }
 
     function setTrackPos(index) {
       track.style.transition = 'none';
@@ -963,11 +990,12 @@
       var next = ((index % total) + total) % total;
       if (next === current) return;
       animating = true;
+      stopVideo();
 
       var goingForward = (next === (current + 1) % total) ||
                          (current === total - 1 && next === 0);
 
-      var clone = slides[next].cloneNode(true);
+      var clone = M ? M.cloneForAnimation(slides[next]) : slides[next].cloneNode(true);
       clone.style.position = 'absolute';
       clone.style.top      = '0';
       clone.style.width    = '100%';
@@ -1007,7 +1035,9 @@
           viewport.removeChild(clone);
           viewport.style.position = '';
           animating = false;
+          lastMove = Date.now();
           updateDots();
+          check();
         }
       }
       requestAnimationFrame(step);
@@ -1019,24 +1049,28 @@
     function startTimer() {
       if (timer) clearInterval(timer);
       timer = setInterval(function () {
-        if (!paused && !animating && isActive()) slideTo(current + 1);
-      }, 2000);
+        check();
+        if (isVideo(current)) return;                  // a video holds until it ends or Next
+        if (!paused && !animating && isActive() && Date.now() - lastMove >= 2000) slideTo(current + 1);
+      }, 400);
     }
     function stopTimer() {
       if (timer) clearInterval(timer);
       timer = null;
+      stopVideo();
     }
 
     if (wrap) {
       wrap.addEventListener('mouseenter', function () { paused = true; });
-      wrap.addEventListener('mouseleave', function () { paused = false; });
+      wrap.addEventListener('mouseleave', function () { paused = false; lastMove = Date.now(); });
     }
+    document.addEventListener('visibilitychange', check);
 
     setTrackPos(0);
     updateDots();
-    if (total > 1) startTimer();
+    if (total > 1 || isVideo(0)) startTimer();
 
-    return { destroy: stopTimer, current: function () { return current; } };
+    return { destroy: stopTimer, current: function () { return current; }, pauseVideo: function () { if (playing) playing.pause(); showing = false; } };
   }
 
   /* ── HOME PAGE — hero, profile summary and certification banner are all
@@ -1321,9 +1355,8 @@
       }
 
       var certs = data.certifications || [];
-      track.innerHTML = certs.map(function (c) {
-        return '<img src="' + c.image + '" alt="' + (c.alt || '') + '" loading="lazy" decoding="async">';
-      }).join('');
+      track.innerHTML = '';
+      certs.forEach(function (c) { track.appendChild(PortfolioMedia.create(c.image, c.alt || '')); });
 
       initCarousel({
         viewport: viewport,
@@ -1412,14 +1445,7 @@
         galleriesWrap.appendChild(gallery);
 
         var track = gallery.querySelector('#track-' + id);
-        images.forEach(function (src) {
-          var img = document.createElement('img');
-          img.src = src;
-          img.alt = name;
-          img.loading = 'lazy';
-          img.decoding = 'async';
-          track.appendChild(img);
-        });
+        images.forEach(function (src) { track.appendChild(PortfolioMedia.create(src, name)); });
 
         carousels[name] = initCarousel({
           viewport: gallery.querySelector('#viewport-' + id),
@@ -1494,6 +1520,7 @@
     var current = 0;
     var timer = null;
     var paused = false;
+    var lastMove = Date.now();
 
     var FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 360">' +
@@ -1513,6 +1540,7 @@
     }
 
     function render() {
+      if (playing) { playing.stop(); playing = null; }
       track.innerHTML = '';
       dotsBar.innerHTML = '';
       var n = total();
@@ -1523,12 +1551,11 @@
         slide.className = 'csr-slide';
         slide.setAttribute('data-index', i);
 
-        var img = document.createElement('img');
-        img.src = item.image;
-        img.alt = item.title || '';
-        img.loading = 'lazy';
-        img.onerror = function () { img.onerror = null; img.src = FALLBACK_IMG; };
-        slide.appendChild(img);
+        var media = PortfolioMedia.create(item.image, item.title || '', {
+          onerror: function () { this.onerror = null; this.src = FALLBACK_IMG; }
+        });
+        if (PortfolioMedia.isVideoSlide(media)) slide.classList.add('has-video');
+        slide.appendChild(media);
 
         slide.addEventListener('click', function () {
           if (i !== current) goTo(i);
@@ -1596,11 +1623,36 @@
       }, 150);
     }
 
+    /* A video in the centre plays muted and holds the carousel until it ends. */
+    var playing = null, showing = false;
+    var csrPage = document.getElementById('page-CSR');
+    var seen = PortfolioMedia.watchVisible(stage, function () { checkVideo(); });
+    function centreMedia() { var sl = track.querySelector('.csr-slide[data-index="' + current + '"]'); return sl && sl.firstElementChild; }
+    function centreIsVideo() { return PortfolioMedia.isVideoSlide(centreMedia()); }
+    function checkVideo() {
+      var now = (!csrPage || csrPage.classList.contains('active')) && seen.visible && !document.hidden;
+      var m = centreMedia();
+      if (!PortfolioMedia.isVideoSlide(m)) { showing = now; return; }
+      var p = PortfolioMedia.player(m);
+      if (playing !== p) {
+        if (playing) playing.stop();
+        playing = null;
+        if (now) { playing = p; p.start(function done() { if (total() > 1) goTo(current + 1); else p.start(done); }); }
+      } else if (now && !showing) p.resume();
+      else if (!now && showing) p.pause();
+      showing = now;
+    }
+    document.addEventListener('visibilitychange', checkVideo);
+
     function goTo(i) {
       var n = total();
-      current = ((i % n) + n) % n;
+      var nxt = ((i % n) + n) % n;
+      if (nxt !== current && playing) { playing.stop(); playing = null; }
+      current = nxt;
+      lastMove = Date.now();
       position();
       updateCaption();
+      checkVideo();
     }
 
     if (btnPrev) btnPrev.addEventListener('click', function () { goTo(current - 1); });
@@ -1609,11 +1661,13 @@
     function startTimer() {
       if (timer) clearInterval(timer);
       timer = setInterval(function () {
-        if (!paused) goTo(current + 1);
-      }, 4200);
+        checkVideo();
+        if (centreIsVideo()) return;                 // hold on a video until it ends or Next
+        if (!paused && Date.now() - lastMove >= 4200) goTo(current + 1);
+      }, 400);
     }
     stage.addEventListener('mouseenter', function () { paused = true; });
-    stage.addEventListener('mouseleave', function () { paused = false; });
+    stage.addEventListener('mouseleave', function () { paused = false; lastMove = Date.now(); });
 
     window.addEventListener('resize', position);
 
@@ -1630,6 +1684,8 @@
           data = json;
           current = 0;
           render();
+          if (!timer && (total() > 1 || centreIsVideo())) startTimer();
+          checkVideo();
         }
       })
       .catch(function (err) {
@@ -1768,17 +1824,29 @@
     /* Photo viewer */
     var lb = document.getElementById('lightbox'), lbImg = document.getElementById('lbImg'), lbCap = document.getElementById('lbCaption');
     var lbSet = [], lbIdx = 0, lbReturn = null;
+    var lbMedia = document.getElementById('lbMedia'), lbPlayer = null;
+    function lbClearMedia() { if (lbPlayer) { lbPlayer.stop(); lbPlayer = null; } lbMedia.innerHTML = ''; lbMedia.hidden = true; }
     function lbShow(i) {
       lbIdx = (i + lbSet.length) % lbSet.length;
-      lbImg.src = lbSet[lbIdx].src; lbImg.alt = lbSet[lbIdx].caption || '';
-      lbCap.textContent = lbSet[lbIdx].caption || '';
+      var it = lbSet[lbIdx];
+      lbClearMedia();
+      if (PortfolioMedia.kind(it.src) === 'image') {
+        lbImg.hidden = false; lbImg.src = it.src; lbImg.alt = it.caption || '';
+      } else {
+        lbImg.hidden = true; lbImg.removeAttribute('src');
+        var m = PortfolioMedia.create(it.src, it.caption || '');
+        lbMedia.appendChild(m); lbMedia.hidden = false;
+        lbPlayer = PortfolioMedia.player(m);
+        lbPlayer.start(function () {});          // in the viewer, a video just plays; arrows move on
+      }
+      lbCap.textContent = it.caption || '';
     }
     function lbOpen(set, i, from) {
       lbSet = set; lbReturn = from; lbShow(i);
       lb.hidden = false; document.body.style.overflow = 'hidden';
       lb.querySelector('.lb-close').focus();
     }
-    function lbClose() { lb.hidden = true; document.body.style.overflow = ''; if (lbReturn) lbReturn.focus(); }
+    function lbClose() { lbClearMedia(); lb.hidden = true; document.body.style.overflow = ''; if (lbReturn) lbReturn.focus(); }
     lb.querySelector('.lb-close').addEventListener('click', lbClose);
     lb.querySelector('.lb-prev').addEventListener('click', function () { lbShow(lbIdx - 1); });
     lb.querySelector('.lb-next').addEventListener('click', function () { lbShow(lbIdx + 1); });
@@ -1875,7 +1943,7 @@
           var prev = el('button', 'carousel-btn prev'); prev.type = 'button'; prev.setAttribute('aria-label', 'Previous photo'); prev.innerHTML = CHEV('M15 19l-7-7 7-7');
           var next = el('button', 'carousel-btn next'); next.type = 'button'; next.setAttribute('aria-label', 'Next photo'); next.innerHTML = CHEV('M9 5l7 7-7 7');
           var vp = el('div', 'carousel-viewport'), tr = el('div', 'carousel-track');
-          a.photos.forEach(function (ph) { var im = el('img'); im.src = ph.src; im.alt = ph.caption || ''; im.loading = 'lazy'; tr.appendChild(im); });
+          a.photos.forEach(function (ph) { tr.appendChild(PortfolioMedia.create(ph.src, ph.caption || '')); });
           vp.appendChild(tr);
           var dots = el('div', 'carousel-dots');
           cw.appendChild(prev); cw.appendChild(vp); cw.appendChild(next); cw.appendChild(dots);
@@ -1890,12 +1958,13 @@
               if (card._carousel) return;
               card._carousel = initCarousel({
                 viewport: vp, track: tr, prevBtn: prev, nextBtn: next, dotsBar: dots, wrap: cw,
-                isActive: function () { return document.getElementById('page-achievements').classList.contains('active') && !card.hidden; },
+                isActive: function () { return document.getElementById('page-achievements').classList.contains('active') && !card.hidden && lb.hidden; },
                 onChange: function (i) { cap.textContent = photos[i].caption || ''; }
               });
             };
             var openAt = function () { lbOpen(photos, card._carousel ? card._carousel.current() : 0, zoomBtn); };
-            vp.addEventListener('click', openAt);
+            // clicking a photo opens the viewer; clicks on a video go to its own controls
+            vp.addEventListener('click', function (e) { if (!e.target.closest('.media-slide')) openAt(); });
             zoomBtn.addEventListener('click', openAt);
           })(a.photos, card, vp, tr, prev, next, dots, cw, cap, zoomBtn);
         }

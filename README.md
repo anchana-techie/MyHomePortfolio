@@ -73,6 +73,15 @@ Quick add → **+ Achievement**, fill in placement, medal (`gold` winner · `sil
 - **Achievements** — newest date first; with more than one, tabs appear to switch between them.
 - **Skills solar system** — every skill card is a planet and its skills are moons; a new card joins the outer orbit by itself. Hover notes live in Skills solar system → Skill notes (the editor lists skills that still need one).
 
+### Videos in the carousels
+
+Education, Achievements (gallery), Beyond Work and CSR take videos wherever they take a photo:
+
+- **Upload photo / video…** saves an `.mp4` (or `.webm`) into the same folder as the photos. Keep files small. The editor warns above 40 MB and refuses anything over 95 MB, because GitHub rejects files over 100 MB.
+- **YouTube link…** / **Add YouTube link** takes a `youtube.com/watch?v=…`, `youtu.be/…` or `/shorts/…` link. Unlisted videos work, and this is the best choice for anything long.
+
+On the site, a video plays muted (visitors can unmute it) and the carousel **stays on it until it finishes or someone clicks Next, Prev or a dot**. Photos still slide on their own. A video pauses when it's scrolled out of view or the visitor switches page or tab. In the Achievements "View full size" viewer, videos play large.
+
 ## The chat assistant
 
 ### What it knows

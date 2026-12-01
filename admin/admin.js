@@ -108,7 +108,31 @@
     var s = String(k).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
     return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
   }
-  function isImagePath(v) { return typeof v === 'string' && /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(v.trim()); }
+  function isImagePath(v) { return typeof v === 'string' && (/\.(png|jpe?g|webp|gif|svg|avif)$/i.test(v.trim()) || isVideoPath(v) || !!ytId(v)); }
+  function isVideoPath(v) { return typeof v === 'string' && /\.(mp4|webm|mov|m4v)$/i.test(v.trim()); }
+  function ytId(v) { var m = String(v || '').match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i); return m ? m[1] : null; }
+  /* A small preview for a photo, a video file or a YouTube link. */
+  function mediaThumb(src, cls) {
+    var id = ytId(src);
+    var small = cls === 'thumb' ? ' small' : '';
+    if (id) { var y = h('img', { alt: '' }); y.onerror = function () { y.style.visibility = 'hidden'; }; y.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; return h('span', { class: 'media-thumb is-video' + small }, [y, h('span', { class: 'media-tag', text: '▶ YouTube' })]); }
+    if (isVideoPath(src)) {
+      var v = h('video'); v.muted = true; v.preload = 'metadata'; v.setAttribute('playsinline', '');
+      imageURL(src).then(function (u) { if (u) v.src = u + '#t=0.5'; else v.classList.add('missing'); });
+      return h('span', { class: 'media-thumb is-video' + small }, [v, h('span', { class: 'media-tag', text: '▶ Video' })]);
+    }
+    var img = h('img', { class: cls || '', alt: '' });
+    imageURL(src).then(function (u) { if (u) img.src = u; else img.classList.add('missing'); });
+    return img;
+  }
+  /* Ask for a YouTube link; returns it cleaned up, or null. */
+  function askYouTube() {
+    var v = prompt('Paste the YouTube link (unlisted videos work too):', '');
+    if (v == null) return null;
+    v = v.trim();
+    if (!ytId(v)) { toast('That doesn\'t look like a YouTube link (youtube.com/watch?v=…, youtu.be/…, or /shorts/…).', true); return null; }
+    return v;
+  }
   function isImageKey(k) { return IMG_KEYS.indexOf(String(k).toLowerCase()) !== -1; }
   function today() { var d = new Date(); return d.toISOString().slice(0, 10); }
   function slug(s) { return String(s || '').toLowerCase().replace(/&[a-z]+;/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'item'; }
@@ -222,7 +246,8 @@
     return { blob: blob, name: base + '.jpg' };
   }
   function folderFor(path, currentValue) {
-    if (currentValue && currentValue.indexOf('/') !== -1) return currentValue.slice(0, currentValue.lastIndexOf('/'));
+    var local = function (x) { return typeof x === 'string' && x.indexOf('/') !== -1 && !/^[a-z]+:/i.test(x); };   // skip YouTube / web links
+    if (local(currentValue)) return currentValue.slice(0, currentValue.lastIndexOf('/'));
     var cfg = cur.cfg;
     if (cfg.mapRoot && path.length) return (cfg.imgDir || 'Images') + '/' + path[0];
     // An achievement's photos go in Achievements/<its id>/
@@ -234,20 +259,33 @@
     }
     var arr = getAt(path.slice(0, -1));
     if (Array.isArray(arr)) {
-      var sib = arr.find(function (x) { return typeof x === 'string' && x.indexOf('/') !== -1; });
+      var sib = arr.find(local);
       if (sib) return sib.slice(0, sib.lastIndexOf('/'));
     }
     return cfg.imgDir || 'Images';
   }
   async function uploadInto(path, currentValue) {
     if (!(await ensureWritable())) return null;
-    var input = h('input', { type: 'file', accept: 'image/*' });
+    var input = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v' });
     return new Promise(function (resolve) {
       input.addEventListener('change', async function () {
         var f = input.files[0];
         if (!f) return resolve(null);
         try {
           var folder = folderFor(path, currentValue);
+          var isVid = /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v)$/i.test(f.name);
+          if (isVid) {
+            var mb = f.size / 1048576;
+            if (mb > 95) { toast('This video is ' + mb.toFixed(0) + ' MB. GitHub refuses files over 100 MB, so upload it to YouTube (unlisted is fine) and use "YouTube link" instead.', true); return resolve(null); }
+            if (mb > 40 && !confirm('This video is ' + mb.toFixed(0) + ' MB. Big videos load slowly for visitors on phones.\n\nTip: a YouTube link (unlisted is fine) is lighter. Save this file anyway?')) return resolve(null);
+            if (/\.mov$/i.test(f.name)) toast('Note: .mov videos may not play in every browser. MP4 works everywhere.', true);
+            var vname = slug(f.name.replace(/\.[^.]+$/, '')) + (f.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase();
+            var vrel = folder + '/' + vname;
+            await writeFile(vrel, f);
+            delete urlCache[vrel];
+            toast('Saved video to ' + vrel);
+            return resolve(vrel);
+          }
           var prepared = await prepareImage(f);
           var rel = folder + '/' + prepared.name;
           await writeFile(rel, prepared.blob);
@@ -321,21 +359,27 @@
       }
     }
     label.appendChild(input);
-    if (typeof value === 'string' && (isImageKey(key) || isImagePath(value))) label.appendChild(imageTools(path, input));
+    if (typeof value === 'string' && (isImageKey(key) || (isImagePath(value) && !/(link|url|href)$/i.test(key)))) label.appendChild(imageTools(path, input));
     if (hint) label.appendChild(h('span', { class: 'f-hint', text: hint }));
     return label;
   }
 
   function imageTools(path, input) {
-    var img = h('img', { class: 'thumb', alt: '' });
-    var refresh = async function () { var u = await imageURL(input.value); img.src = u || ''; img.hidden = !u; };
+    var box = h('span', { class: 'img-tools' });
+    var prev = h('span', { class: 'thumb-wrap' });
+    var refresh = function () { prev.innerHTML = ''; if (input.value) prev.appendChild(mediaThumb(input.value, 'thumb')); };
     refresh();
     input.addEventListener('change', refresh);
-    var btn = h('button', { type: 'button', class: 'btn btn-small', text: 'Upload…', onclick: async function () {
+    var btn = h('button', { type: 'button', class: 'btn btn-small', text: 'Upload photo / video…', onclick: async function () {
       var rel = await uploadInto(path, input.value);
       if (rel) { input.value = rel; setAt(path, rel); refresh(); }
     } });
-    return h('span', { class: 'img-tools' }, [img, btn]);
+    var yt = h('button', { type: 'button', class: 'btn btn-small', text: 'YouTube link…', onclick: function () {
+      var v = askYouTube();
+      if (v) { input.value = v; setAt(path, v); refresh(); }
+    } });
+    box.appendChild(prev); box.appendChild(btn); box.appendChild(yt);
+    return box;
   }
 
   function listField(label, arr, path, key) {
@@ -347,11 +391,10 @@
     if (!tpl && (arr.some(isImagePath) || /^(images|photos|gallery)$/i.test(key || ''))) {
       var grid = h('div', { class: 'img-grid' });
       arr.forEach(function (src, i) {
-        var img = h('img', { alt: '' });
-        imageURL(src).then(function (u) { if (u) img.src = u; else img.classList.add('missing'); });
-        grid.appendChild(h('div', { class: 'img-cell' }, [img, h('span', { class: 'img-name', text: String(src).split('/').pop() }),
+        var img = mediaThumb(src);
+        grid.appendChild(h('div', { class: 'img-cell' }, [img, h('span', { class: 'img-name', text: ytId(src) ? 'YouTube · ' + ytId(src) : String(src).split('/').pop() }),
           h('div', { class: 'img-actions' }, [
-            h('button', { type: 'button', class: 'icon', title: 'Make this the first photo', text: '⤒', disabled: i === 0, onclick: function () { toTop(arr, i); } }),
+            h('button', { type: 'button', class: 'icon', title: 'Make this the first one shown', text: '⤒', disabled: i === 0, onclick: function () { toTop(arr, i); } }),
             h('button', { type: 'button', class: 'icon', title: 'Move left', text: '←', disabled: i === 0, onclick: function () { move(arr, i, -1); } }),
             h('button', { type: 'button', class: 'icon', title: 'Move right', text: '→', disabled: i === arr.length - 1, onclick: function () { move(arr, i, 1); } }),
             h('button', { type: 'button', class: 'icon danger', title: 'Remove from list', text: '✕', onclick: function () { arr.splice(i, 1); markDirty(); render(); } })
@@ -360,7 +403,11 @@
       grid.appendChild(h('button', { type: 'button', class: 'img-add', onclick: async function () {
         var rel = await uploadInto(path.concat(arr.length), arr[0]);
         if (rel) { if (newOnTop()) arr.unshift(rel); else arr.push(rel); markDirty(); render(); }
-      } }, [h('span', { text: '+' }), h('small', { text: 'Upload image' })]));
+      } }, [h('span', { text: '+' }), h('small', { text: 'Upload photo / video' })]));
+      grid.appendChild(h('button', { type: 'button', class: 'img-add', onclick: function () {
+        var v = askYouTube();
+        if (v) { if (newOnTop()) arr.unshift(v); else arr.push(v); markDirty(); render(); }
+      } }, [h('span', { text: '▶' }), h('small', { text: 'Add YouTube link' })]));
       wrap.appendChild(grid);
       return wrap;
     }

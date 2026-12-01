@@ -1,0 +1,52 @@
+/* Video slides in the carousels and the photo viewer (see JS_Files/media.js). */
+.media-slide { position: relative; background: #05070d; overflow: hidden; }
+.media-slide video { display: block; width: 100%; height: 100%; object-fit: contain; background: #05070d; }
+.media-badge {
+  position: absolute; top: 10px; left: 10px; z-index: 3;
+  padding: 3px 9px 3px 22px; border-radius: 999px;
+  font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(4px);
+  pointer-events: none; transition: opacity .3s ease;
+}
+.media-badge::before {
+  content: ""; position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  border-left: 7px solid var(--gold, #f472b6); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent;
+}
+.media-slide.is-playing .media-badge { opacity: 0; }
+.media-slide.is-broken::after {
+  content: "Video unavailable"; position: absolute; inset: 0; display: grid; place-items: center;
+  color: #cbd5e1; font-size: .9rem; background: #05070d;
+}
+
+/* YouTube: thumbnail + play icon until it starts, then the player on top */
+.media-youtube .media-yt-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.media-yt-play {
+  position: absolute; left: 50%; top: 50%; width: 64px; height: 44px; transform: translate(-50%,-50%);
+  border-radius: 12px; background: rgba(0,0,0,.65); z-index: 2; pointer-events: none;
+}
+.media-yt-play::after {
+  content: ""; position: absolute; left: 27px; top: 13px;
+  border-left: 15px solid #fff; border-top: 9px solid transparent; border-bottom: 9px solid transparent;
+}
+.media-yt-frame { position: absolute; inset: 0; z-index: 2; }
+.media-yt-frame:empty { pointer-events: none; }
+.media-yt-frame iframe, .media-yt-frame > div { width: 100%; height: 100%; border: 0; display: block; }
+.media-youtube.is-playing .media-yt-play { display: none; }
+
+/* Inside the slide carousels (Education, Beyond Work, Achievements) */
+.carousel-viewport .media-slide {
+  min-width: 100%; width: 100%; flex-shrink: 0;
+  aspect-ratio: 16 / 9; max-height: 480px;
+}
+.carousel-viewport .media-slide img.media-yt-thumb { min-width: 0; max-height: none; pointer-events: none; }
+.carousel-dot.is-video { border-radius: 3px; }
+
+/* CSR coverflow: only the centre video is interactive */
+.csr-slide .media-slide { width: 100%; height: 100%; }
+.csr-slide:not(.is-center) .media-slide { pointer-events: none; }
+.csr-slide:not(.is-center) .media-slide video { pointer-events: none; }
+
+/* Full-size viewer */
+.lb-media[hidden] { display: none; }
+.lb-media .media-slide { width: min(1100px, 92vw); max-height: 78vh; aspect-ratio: 16 / 9; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.lb-media .media-badge { display: none; }
