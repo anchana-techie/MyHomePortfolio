@@ -34,9 +34,9 @@
     "knowsAbout": ["Power BI", "Azure Databricks", "DBT", "SQL", "Python", "ETL pipelines", "Retrieval-augmented generation"]
   }
   </script>
-  <link rel="icon" type="image/x-icon" href="Images/favicon.ico?v=20261130" />
-  <link rel="icon" type="image/png" sizes="32x32" href="Images/favicon-32x32.png?v=20261130" />
-  <link rel="icon" type="image/png" sizes="16x16" href="Images/favicon-16x16.png?v=20261130" />
+  <link rel="icon" type="image/x-icon" href="Images/favicon.ico?v=20261201" />
+  <link rel="icon" type="image/png" sizes="32x32" href="Images/favicon-32x32.png?v=20261201" />
+  <link rel="icon" type="image/png" sizes="16x16" href="Images/favicon-16x16.png?v=20261201" />
   <link rel="apple-touch-icon" href="Images/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -94,6 +94,33 @@
       vertical-align: middle;
       margin-right: 8px;
     }
+    /* Hover the menu logo (or long-press it on a phone) to see the full logo. */
+    nav a.nav-logo { position: relative; -webkit-touch-callout: none; }
+    .nav-logo-mark { transition: transform .25s ease; -webkit-user-drag: none; user-select: none; }
+    .logo-pop {
+      position: absolute; top: calc(100% + 12px); left: -6px; z-index: 300;
+      width: 264px; height: 264px; padding: 12px; box-sizing: border-box;
+      border-radius: 20px; pointer-events: none;
+      background: radial-gradient(circle at 50% 38%, #2a1f4a 0%, #15172a 62%, #0f1120 100%);
+      border: 1px solid rgba(var(--accent-rgb), .35);
+      box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.04) inset, 0 0 40px rgba(var(--accent-rgb), .18);
+      opacity: 0; visibility: hidden;
+      transform: translateY(-6px) scale(.92); transform-origin: 26px 0;
+      transition: opacity .22s ease, transform .28s cubic-bezier(.2,.9,.3,1.2), visibility 0s linear .28s;
+    }
+    .logo-pop::before { /* little arrow pointing at the small logo */
+      content: ""; position: absolute; top: -7px; left: 20px; width: 12px; height: 12px;
+      background: #241c40; border-left: 1px solid rgba(var(--accent-rgb), .35); border-top: 1px solid rgba(var(--accent-rgb), .35);
+      transform: rotate(45deg);
+    }
+    .logo-pop img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    @media (hover: hover) and (pointer: fine) {
+      nav a.nav-logo:hover .logo-pop { opacity: 1; visibility: visible; transform: none; transition-delay: .12s, .12s, 0s; }
+      nav a.nav-logo:hover .nav-logo-mark { transform: scale(1.08); }
+    }
+    nav a.nav-logo.show-pop .logo-pop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+    @media (max-width: 480px) { .logo-pop { width: 220px; height: 220px; } }
+    @media (prefers-reduced-motion: reduce) { .logo-pop, .nav-logo-mark { transition: opacity .15s linear, visibility 0s; transform: none !important; } }
   </style>
 </head>
 <body>
@@ -102,8 +129,9 @@
 <nav>
   <div class="wrap">
     <a class="nav-logo" href="#home" data-page="home">
-      <img class="nav-logo-mark" src="Images/logo-192.png?v=20261130" alt="" width="40" height="40" />
+      <img class="nav-logo-mark" src="Images/logo-192.png?v=20261201" alt="" width="40" height="40" />
       <span class="nav-logo-text">Anchana Prabakaran</span>
+      <span class="logo-pop" aria-hidden="true"><img src="Images/logo-full.png?v=20261201" alt="" width="240" height="240" loading="lazy" decoding="async" /></span>
     </a>
     <button class="nav-hamburger" id="navHamburger" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navActions">
       <span></span><span></span><span></span>
@@ -2562,6 +2590,32 @@
   sendBtn.addEventListener("click", function () { send(); });
   input.addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
 })();
+</script>
+<script>
+  /* Phones have no hover: a long-press on the menu logo shows the full logo. */
+  (function () {
+    var link = document.querySelector('nav a.nav-logo');
+    if (!link) return;
+    var timer = null, shown = false, hideTimer = null;
+    function hide() { link.classList.remove('show-pop'); }
+    link.addEventListener('touchstart', function () {
+      shown = false; clearTimeout(hideTimer);
+      timer = setTimeout(function () { shown = true; link.classList.add('show-pop'); }, 400);
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(function (ev) {
+      link.addEventListener(ev, function () {
+        clearTimeout(timer);
+        if (shown) hideTimer = setTimeout(hide, 1800);
+      });
+    });
+    link.addEventListener('touchmove', function () { clearTimeout(timer); }, { passive: true });
+    link.addEventListener('contextmenu', function (e) { if (shown || timer) e.preventDefault(); });
+    // a long-press should only show the logo, not also jump to Home
+    link.addEventListener('click', function (e) {
+      if (shown) { e.preventDefault(); e.stopImmediatePropagation(); shown = false; }
+    }, true);
+    document.addEventListener('touchstart', function (e) { if (!link.contains(e.target)) hide(); }, { passive: true });
+  })();
 </script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
