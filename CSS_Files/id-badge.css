@@ -277,3 +277,45 @@
       .id-scene, .id-hang, .is-pulling .id-cord { animation: none !important; }
       .id-inner { transition-duration: .01s; }
     }
+
+    /* QR on the badge: a button that opens a large, scannable copy. */
+    button.id-qr {
+      position: relative; width: 54px; height: 54px; padding: 3px;
+      border: 0; cursor: zoom-in; font: inherit;
+      transition: transform .2s ease, box-shadow .2s ease;
+    }
+    button.id-qr:hover, button.id-qr:focus-visible { transform: scale(1.08); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .35); }
+    button.id-qr:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    .id-qr-zoom {
+      position: absolute; right: -7px; bottom: -7px; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--gold); display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+    }
+    .id-qr-zoom svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
+    .qr-modal {
+      position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px;
+      background: rgba(6, 8, 18, .72); backdrop-filter: blur(6px);
+      opacity: 0; transition: opacity .2s ease;
+    }
+    .qr-modal.is-open { opacity: 1; }
+    .qr-modal[hidden] { display: none; }
+    .qr-card {
+      position: relative; width: min(340px, 100%); padding: 26px 26px 22px; border-radius: 20px; text-align: center;
+      background: var(--bg-raised); border: 1px solid var(--border);
+      box-shadow: 0 24px 70px rgba(0,0,0,.45), 0 0 50px rgba(var(--accent-rgb), .15);
+      transform: scale(.94); transition: transform .25s cubic-bezier(.2,.9,.3,1.2);
+    }
+    .qr-modal.is-open .qr-card { transform: none; }
+    .qr-eyebrow { margin: 0; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+    .qr-card h3 { margin: 6px 0 16px; font-size: 1.15rem; color: var(--text); }
+    .qr-big { width: min(260px, 100%); aspect-ratio: 1; margin: 0 auto; padding: 14px; box-sizing: border-box;
+      background: #fff; color: #0b1220; border-radius: 14px; }
+    .qr-big svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+    .qr-open { display: inline-block; margin-top: 16px; color: var(--gold); font-size: .9rem; text-decoration: none; }
+    .qr-open:hover { text-decoration: underline; }
+    .qr-close {
+      position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; border-radius: 50%;
+      border: 0; background: transparent; color: var(--text-soft); font-size: 1.5rem; line-height: 1; cursor: pointer;
+    }
+    .qr-close:hover { background: rgba(var(--accent-rgb), .12); color: var(--text); }
+    body.qr-locked { overflow: hidden; }
+    @media (prefers-reduced-motion: reduce) { .qr-modal, .qr-card, button.id-qr { transition: none; } }
