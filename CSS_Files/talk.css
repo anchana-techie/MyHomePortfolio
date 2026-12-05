@@ -12,11 +12,13 @@
 .talk-langs button:hover { border-color: rgba(var(--accent-rgb), .5); color: var(--text); }
 .talk-langs button[aria-pressed="true"] { background: rgba(var(--accent-rgb), .14); border-color: rgba(var(--accent-rgb), .6); color: var(--gold); }
 
+.talk-orbwrap { position: relative; width: min(360px, 84vw); aspect-ratio: 1; }
+.talk-art { position: absolute; inset: 0; }
 .talk-orb {
-  position: relative; width: min(300px, 78vw); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%;
-  background: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  position: absolute; inset: 0; padding: 0; border: 0; border-radius: 50%; background: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.talk-orb canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+
 .talk[data-state="error"] .talk-status { color: var(--gold); max-width: 34ch; }
 .talk-end {
   font: inherit; font-size: .82rem; padding: .4rem 1.1rem; border-radius: 999px; cursor: pointer;
@@ -59,3 +61,54 @@
 }
 
 nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-right: .35em; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+
+/* ── The phoenix (JS_Files/phoenix.js + flame.js) ─────────────────────────
+   A drawn flame, two clips of the bird, and a canvas the bird turns to dust
+   on. Everything is screen-blended, so the clips' black backgrounds vanish. */
+.talk-art > * { position: absolute; pointer-events: none; }
+.talk-glow {
+  inset: -18%; border-radius: 50%; opacity: .38;
+  background: radial-gradient(circle, rgba(var(--accent-rgb), .22), rgba(var(--accent-rgb), 0) 60%);
+  transition: opacity 1s ease, transform 1s ease;
+}
+.talk-flame {
+  left: 50%; bottom: 0; width: 54%; height: 90%; transform: translateX(-50%); transform-origin: 50% 90%;
+  transition: opacity .42s ease, transform .72s cubic-bezier(.4, 0, .25, 1);
+}
+/* measured from the rise clip's first frame: the drawn flame shrinks onto the
+   filmed one before the two cross-dissolve */
+.talk-art.match .talk-flame { transform: translateX(-50%) translate(-6%, -2.8%) scale(.265, .641); }
+.talk-art.match.fading .talk-flame { opacity: 0; }
+.talk-bird {
+  inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; opacity: 0;
+  transition: opacity .65s linear, filter .8s ease, transform .8s ease;
+}
+.talk-bird.on { opacity: 1; }
+.talk-dust { inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .25s; }
+/* the keyed-out bird: a WebGL layer that the clips are drawn through, so their
+   black background disappears on a light page as well as a dark one */
+.talk-gl { left: 0; top: 50%; width: 100%; height: auto; transform: translateY(-50%); mix-blend-mode: normal; opacity: 1; }
+.gl-on .talk-bird:not(.talk-gl) { opacity: 0 !important; }
+.gl-on .talk-gl { opacity: 0; transition: opacity .65s linear, filter .8s ease, transform .8s ease; }
+.gl-on[data-ph="rise"] .talk-gl, .gl-on[data-ph="listening"] .talk-gl, .gl-on[data-ph="speaking"] .talk-gl { opacity: 1; }
+.talk-art[data-ph="listening"] .talk-gl { filter: brightness(1.04); }
+.talk-art[data-ph="speaking"] .talk-gl { filter: brightness(1.12) saturate(1.1); transform: translateY(-50%) scale(1.045); }
+.talk-dust.on { opacity: 1; }
+.talk-flare {
+  inset: -20%; border-radius: 50%; opacity: 0; transform: scale(.55);
+  background: radial-gradient(circle, rgba(255, 238, 248, .5), rgba(var(--accent-rgb), .22) 38%, rgba(var(--accent-rgb), 0) 66%);
+}
+.talk-flare.go { animation: talk-flare 850ms ease-out; }
+@keyframes talk-flare { 0% { opacity: 0; transform: scale(.5) } 22% { opacity: 1; transform: scale(1.02) } 100% { opacity: 0; transform: scale(1.28) } }
+
+.talk-art[data-ph="rise"] .talk-bird,
+.talk-art[data-ph="listening"] .talk-flame,
+.talk-art[data-ph="speaking"] .talk-flame { }
+.talk-art[data-ph="listening"] .talk-flame, .talk-art[data-ph="speaking"] .talk-flame { opacity: 0; }
+.talk-art[data-ph="connecting"] .talk-glow { opacity: .75; }
+.talk-art[data-ph="rise"] .talk-glow, .talk-art[data-ph="listening"] .talk-glow { opacity: .72; }
+.talk-art[data-ph="speaking"] .talk-glow { opacity: 1; transform: scale(1.12); }
+.talk-art[data-ph="listening"] .talk-bird.on { filter: brightness(1.04); }
+.talk-art[data-ph="speaking"] .talk-bird.on { filter: brightness(1.32) saturate(1.14); transform: scale(1.045); }
+.talk-art[data-ph="dust"] .talk-flame { transition: opacity .9s ease; }
+@media (prefers-reduced-motion: reduce) { .talk-bird, .talk-flame, .talk-glow { transition-duration: .2s; } }

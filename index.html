@@ -51,7 +51,7 @@
   <link rel="stylesheet" href="CSS_Files/education.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/carousel.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/media.css?v=20261201" />
-  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261205b" />
+  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261205d" />
   <link rel="stylesheet" href="CSS_Files/csr.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/stick-story.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/footer.css?v=20261124-3" />
@@ -356,9 +356,10 @@
             <button type="button" data-lang="fr" aria-pressed="false">Fran&ccedil;ais</button>
             <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
           </div>
-          <button type="button" class="talk-orb" id="talkOrb" aria-label="Start talking" aria-pressed="false">
-            <canvas id="talkCanvas" width="640" height="640" aria-hidden="true"></canvas>
-          </button>
+          <div class="talk-orbwrap">
+            <div class="talk-art" id="talkArt" data-ph="idle" aria-hidden="true"></div>
+            <button type="button" class="talk-orb" id="talkOrb" aria-label="Start talking" aria-pressed="false"></button>
+          </div>
           <p class="talk-status" id="talkStatus" role="status" aria-live="polite"></p>
           <button type="button" class="talk-end" id="talkEnd" hidden>End conversation</button>
           <div class="talk-suggest" id="talkSuggest">
@@ -2774,7 +2775,9 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) hide(); });
   })();
 </script>
-<script src="JS_Files/voice.js?v=20261205d"></script>
+<script src="JS_Files/flame.js?v=20261205"></script>
+<script src="JS_Files/phoenix.js?v=20261205b"></script>
+<script src="JS_Files/voice.js?v=20261205f"></script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
 </html>

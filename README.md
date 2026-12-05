@@ -150,6 +150,8 @@ requirements.txt           backend packages (Render)
 
 A page before **What's New** where visitors talk to a Gemini Live assistant (English, Tamil, Hindi, French, Japanese; interruptible). Files: `voice.py` (backend), `JS_Files/voice.js`, `CSS_Files/talk.css`, page `#page-talk` in `index.html`.
 
+**The orb:** a flame drawn in code (`JS_Files/flame.js`) that the phoenix rises out of on the first reply, hovers in while listening, glows in while speaking, and falls to dust back into when the conversation ends (`JS_Files/phoenix.js`, clips in `Animation/phoenix/`). The clips are keyed with a small WebGL shader that turns their black background transparent, so they sit on the page in either theme, and they're only downloaded when someone opens the page.
+
 **How it works:** the browser asks the backend for a short-lived, one-use Gemini token (`POST /voice/token`). The real API keys never reach the page. The browser then talks to Gemini directly, and when the model needs facts it calls `search_portfolio` / `get_contact_info`, served by `/voice/search` and `/voice/contact` from the same index as the text chat.
 
 **Set in Render → Environment:**

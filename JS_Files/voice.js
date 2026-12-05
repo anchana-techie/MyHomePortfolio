@@ -28,7 +28,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
-    orb: $('talkOrb'), canvas: $('talkCanvas'), status: $('talkStatus'), hint: $('talkHint'),
+    orb: $('talkOrb'), art: $('talkArt'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
@@ -57,6 +57,7 @@
   function setState(s, msg) {
     state = s;
     root.setAttribute('data-state', s);
+    if (window.TalkPhoenix) window.TalkPhoenix.setState(s === 'error' ? 'ended' : s);
     var base = msg || STATUS[s] || '';
     var live = (s === 'listening' || s === 'speaking' || s === 'thinking');
     var name = LANG_NAME[lang] || LANG_NAME[spoken] || '';
@@ -398,64 +399,6 @@
   }
   function stop() { if (state !== 'idle' && state !== 'ended' && state !== 'error') finish('Conversation ended. Tap to talk again'); }
 
-  /* ----------------------------------------------------------- orb drawing */
-  var ctx2d = els.canvas.getContext('2d'), t0 = performance.now();
-  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var smooth = 0, freq = new Uint8Array(64);
-  function cssRGB(name, fallback) {
-    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || fallback;
-  }
-  function draw(now) {
-    requestAnimationFrame(draw);
-    if (!root.classList.contains('is-visible')) return;
-    var W = els.canvas.width, H = els.canvas.height, cx = W / 2, cy = H / 2, t = (now - t0) / 1000;
-    var level = 0;
-    if (state === 'speaking' && outAnalyser) {
-      outAnalyser.getByteFrequencyData(freq);
-      var sum = 0; for (var i = 0; i < 24; i++) sum += freq[i];
-      level = Math.min(1, sum / 24 / 160);
-    } else if (state === 'listening') level = micLevel;
-    else if (state === 'thinking') level = 0.18 + 0.1 * Math.sin(t * 6);
-    else if (state === 'connecting') level = 0.12 + 0.08 * Math.sin(t * 8);
-    smooth += (level - smooth) * 0.25;
-    if (reduce) smooth = 0;
-    var a1 = cssRGB('--accent-rgb', '244,114,182'), a2 = cssRGB('--accent2-rgb', '167,139,250');
-    var base = W * 0.27, r = base * (1 + smooth * 0.35);
-    ctx2d.clearRect(0, 0, W, H);
-    // soft glow
-    var g = ctx2d.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 2.1);
-    g.addColorStop(0, 'rgba(' + a1 + ',' + (0.30 + smooth * 0.3) + ')'); g.addColorStop(1, 'rgba(' + a1 + ',0)');
-    ctx2d.fillStyle = g; ctx2d.fillRect(0, 0, W, H);
-    // wobbling blob
-    var idle = (state === 'idle' || state === 'ended' || state === 'error');
-    var amp = idle ? 0.025 : 0.05 + smooth * 0.16;
-    ctx2d.beginPath();
-    for (var k = 0; k <= 120; k++) {
-      var ang = k / 120 * Math.PI * 2;
-      var wob = Math.sin(ang * 3 + t * 1.6) * 0.5 + Math.sin(ang * 5 - t * 2.3) * 0.3 + Math.sin(ang * 2 + t * 0.9) * 0.4;
-      var rr = r * (1 + amp * wob * (reduce ? 0 : 1));
-      var x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
-      if (k === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
-    }
-    ctx2d.closePath();
-    var fill = ctx2d.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-    fill.addColorStop(0, 'rgb(' + a1 + ')'); fill.addColorStop(1, 'rgb(' + a2 + ')');
-    ctx2d.fillStyle = fill; ctx2d.fill();
-    // inner highlight
-    var hl = ctx2d.createRadialGradient(cx - r * 0.35, cy - r * 0.4, 0, cx - r * 0.35, cy - r * 0.4, r * 0.9);
-    hl.addColorStop(0, 'rgba(255,255,255,0.55)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx2d.fillStyle = hl; ctx2d.fill();
-    // mic icon when idle
-    if (idle) {
-      ctx2d.strokeStyle = 'rgba(255,255,255,0.95)'; ctx2d.fillStyle = 'rgba(255,255,255,0.95)'; ctx2d.lineWidth = W * 0.012; ctx2d.lineCap = 'round';
-      var u = W * 0.05;
-      ctx2d.beginPath(); ctx2d.roundRect ? ctx2d.roundRect(cx - u * 0.9, cy - u * 2.2, u * 1.8, u * 3.2, u * 0.9) : ctx2d.rect(cx - u * 0.9, cy - u * 2.2, u * 1.8, u * 3.2); ctx2d.fill();
-      ctx2d.beginPath(); ctx2d.arc(cx, cy - u * 0.4, u * 1.7, 0.15 * Math.PI, 0.85 * Math.PI); ctx2d.stroke();
-      ctx2d.beginPath(); ctx2d.moveTo(cx, cy + u * 1.3); ctx2d.lineTo(cx, cy + u * 2.1); ctx2d.stroke();
-    }
-  }
-
   /* ------------------------------------------------------------------ wire */
   els.orb.addEventListener('click', function () {
     if (state === 'idle' || state === 'ended' || state === 'error') start(); else stop();
@@ -489,8 +432,10 @@
   // stop when the visitor leaves this page or the tab
   var page = document.getElementById('page-talk');
   new MutationObserver(function () {
-    root.classList.toggle('is-visible', page.classList.contains('active'));
-    if (!page.classList.contains('active')) stop();
+    var on = page.classList.contains('active');
+    root.classList.toggle('is-visible', on);
+    if (on && window.TalkPhoenix) window.TalkPhoenix.load();
+    if (!on) stop();
   }).observe(page, { attributes: true, attributeFilter: ['class'] });
   root.classList.toggle('is-visible', page.classList.contains('active'));
   window.addEventListener('pagehide', function () { teardown(); });
@@ -500,8 +445,8 @@
     if (j && j.enabled === false) { els.stage.hidden = true; els.unavailable.hidden = false; }
   }).catch(function () {});
 
+  if (window.TalkPhoenix) window.TalkPhoenix.mount(els.art);
   setState('idle');
-  requestAnimationFrame(draw);
 
   window.talkVoice = { start: start, stop: stop, state: function () { return state; } };
   window.__detect = detect;   // used by the tests
