@@ -23,9 +23,7 @@ Environment variables (Render -> Environment):
     GEMINI_LIVE_MODEL        default gemini-3.8-live
     GEMINI_VOICE             default Aoede
     GEMINI_API_VERSION       default v1alpha (ephemeral tokens)
-    VOICE_SESSION_SECONDS    default 180   (length of one conversation)
-    VOICE_PER_HOUR           default 4     (sessions per visitor per hour)
-    VOICE_PER_DAY            default 10    (sessions per visitor per day)
+    VOICE_SESSION_SECONDS    default 900   (how long one token stays usable)
     VOICE_KEY_CONCURRENT     default 2     (live sessions per key)
     VOICE_LOCK_PROMPT        default 0     (1 = also lock the instructions into the token)
     ADMIN_KEY                protects GET /voice/status
@@ -37,7 +35,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections import defaultdict, deque
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
@@ -47,20 +45,20 @@ from pydantic import BaseModel
 
 API_ROOT = "https://generativelanguage.googleapis.com"
 
+# name shown to the model, plus the BCP-47 code Gemini uses to lock the spoken
+# language. Without the code the model guesses from the audio, and it guesses
+# Hindi for Indian-accented English and for romanised Tamil.
 LANGUAGES = {
-    "auto": None,
-    "en": "English",
-    "ta": "Tamil",
-    "hi": "Hindi",
-    "fr": "French",
-    "ja": "Japanese",
+    "auto": (None, None),
+    "en": ("English", "en-US"),
+    "ta": ("Tamil", "ta-IN"),
+    "hi": ("Hindi", "hi-IN"),
+    "fr": ("French", "fr-FR"),
+    "ja": ("Japanese", "ja-JP"),
 }
 
 BUSY_MESSAGE = ("The voice assistant is busy right now. Please try again in a few "
                 "minutes, or use the chat at the bottom right of the page.")
-LIMIT_MESSAGE = ("You've reached the limit for voice chats for now. The text chat at "
-                 "the bottom right has no such limit, or email anchana.techie@gmail.com.")
-
 
 def _int_env(name: str, default: int) -> int:
     try:
@@ -161,6 +159,18 @@ class KeyPool:
             wait = min(self.COOLDOWN_MAX, base * (2 ** (self.failures[i] - 1)))
             self.cooldown_until[i] = now + wait
 
+    def release(self, token: str) -> Optional[int]:
+        """The browser finished with this token. Free the slot straight away so a
+        long session length doesn't hold a key back after the visitor has gone."""
+        with self.lock:
+            entry = self.tokens.pop(token, None)
+            if not entry:
+                return None
+            i = entry[0]
+            if self.sessions[i]:
+                self.sessions[i].pop()
+            return i
+
     def report_failed_token(self, token: str) -> Optional[int]:
         """The browser says a session on this token broke early (quota, key
         trouble...). Rest that key and free its slot."""
@@ -187,46 +197,24 @@ class KeyPool:
             } for i in range(len(self.keys))]
 
 
-# ---------------------------------------------------------------------------
-# Per-visitor limits
-# ---------------------------------------------------------------------------
-class VisitorLimits:
-    def __init__(self, per_hour: int, per_day: int, clock: Callable[[], float] = time.time):
-        self.per_hour, self.per_day, self.clock = per_hour, per_day, clock
-        self.lock = threading.Lock()
-        self.hits: dict[str, deque] = defaultdict(deque)
-
-    def allow(self, ip: str) -> bool:
-        now = self.clock()
-        with self.lock:
-            q = self.hits[ip]
-            while q and q[0] < now - 86400:
-                q.popleft()
-            if len(q) >= self.per_day or sum(1 for t in q if t > now - 3600) >= self.per_hour:
-                return False
-            q.append(now)
-            if len(self.hits) > 5000:
-                for k in [k for k, v in self.hits.items() if not v]:
-                    del self.hits[k]
-            return True
-
-    def refund(self, ip: str) -> None:
-        with self.lock:
-            if self.hits[ip]:
-                self.hits[ip].pop()
-
 
 # ---------------------------------------------------------------------------
 # What the voice model is told
 # ---------------------------------------------------------------------------
 def build_instruction(lang: str) -> str:
-    chosen = LANGUAGES.get(lang)
+    chosen = LANGUAGES.get(lang, (None, None))[0]
     if chosen:
-        language_rule = (f"The visitor chose {chosen}. Start in {chosen}. If they clearly switch "
-                         "to English, Tamil, Hindi, French or Japanese, follow them.")
+        language_rule = (
+            f"SPEAK ONLY {chosen.upper()} for this whole conversation. The visitor picked "
+            f"{chosen}, so every reply is in {chosen}, even if they speak another language, "
+            "mix in English words, or write their language in Latin letters. Never switch "
+            "on your own; only switch if the visitor asks you in words to change language.")
     else:
-        language_rule = ("Reply in the language the visitor speaks: English, Tamil, Hindi, French "
-                         "or Japanese. If unsure, use English.")
+        language_rule = (
+            "Reply in the language the visitor speaks: English, Tamil, Hindi, French or "
+            "Japanese. Tamil written or spoken with English words mixed in ('Tanglish', e.g. "
+            "'avanga achievements pathi sollu') is TAMIL, not Hindi. Never reply in Hindi "
+            "unless the visitor clearly uses Hindi words. If unsure, use English.")
     return f"""
 You are the voice assistant on Anchana Prabakaran's portfolio website. Anchana is a
 Data Analyst in Chennai, India. You talk with visitors, usually recruiters and hiring
@@ -346,12 +334,12 @@ class SearchRequest(BaseModel):
 
 
 def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str],
-             ip_fn: Callable[[Request], str], mint=mint_token) -> dict:
+             mint=mint_token) -> dict:
     """Adds the /voice/* routes to the FastAPI app. Returns the live objects (for tests)."""
     pool = KeyPool(load_keys(), per_key_concurrent=_int_env("VOICE_KEY_CONCURRENT", 2))
-    limits = VisitorLimits(_int_env("VOICE_PER_HOUR", 4), _int_env("VOICE_PER_DAY", 10))
-    search_hits = VisitorLimits(60, 600)                 # tool lookups per hour / day, per visitor
-    seconds = _int_env("VOICE_SESSION_SECONDS", 180)
+    # No per-visitor caps: with several keys in the pool the only real ceiling is
+    # how many sessions each key will run at once, which KeyPool handles.
+    seconds = _int_env("VOICE_SESSION_SECONDS", 900)
     model = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
     voice = os.environ.get("GEMINI_VOICE", "Aoede").strip()
     version = os.environ.get("GEMINI_API_VERSION", "v1alpha").strip()
@@ -364,23 +352,18 @@ def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str]
                 "languages": [k for k in LANGUAGES]}
 
     @app.post("/voice/token")
-    def voice_token(req: TokenRequest, request: Request):
+    def voice_token(req: TokenRequest):
         if not pool.keys:
             return JSONResponse(status_code=503, content={"error": "unconfigured", "message": BUSY_MESSAGE})
-        ip = ip_fn(request)
         lang = req.lang if req.lang in LANGUAGES else "auto"
-        retry = bool(req.failed_token and pool.report_failed_token(req.failed_token) is not None)
-        if retry:
-            limits.refund(ip)                              # a broken session shouldn't count against them
-        if not limits.allow(ip):
-            return JSONResponse(status_code=429, content={"error": "limit", "message": LIMIT_MESSAGE})
+        if req.failed_token:
+            pool.report_failed_token(req.failed_token)
 
         instruction = build_instruction(lang)
         tried: list[int] = []
         while True:
             candidates = pool.order(exclude=tuple(tried))
             if not candidates:
-                limits.refund(ip)
                 return JSONResponse(status_code=503, content={"error": "busy", "message": BUSY_MESSAGE})
             idx = candidates[0]
             tried.append(idx)
@@ -389,27 +372,31 @@ def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str]
             except MintError as exc:
                 print(f"[voice] key #{idx + 1} failed to mint a token: {exc.status} {exc.detail[:200]}")
                 if exc.status == 400:                      # our request was refused, not the key's fault
-                    limits.refund(ip)
                     return JSONResponse(status_code=502, content={
                         "error": "mint", "message": "The voice service couldn't start. "
                         "Please use the text chat for now."})
                 pool.mark_bad(idx, exc.status)
                 continue                                   # try the next key straight away
             pool.mark_good(idx)
-            pool.record_session(idx, token, seconds)
+            pool.record_session(idx, token, min(seconds, 420))
             return {
                 "token": token, "model": model, "voice": voice, "api_version": version,
                 "instruction": instruction, "tools": TOOLS, "lang": lang,
-                "session_seconds": seconds,
+                "language_code": LANGUAGES[lang][1], "session_seconds": seconds,
             }
 
+    @app.post("/voice/done")
+    def voice_done(req: TokenRequest):
+        # the page tells us a conversation ended, so the key is free again
+        if req.failed_token:
+            pool.release(req.failed_token)
+        return {"ok": True}
+
     @app.post("/voice/search")
-    def voice_search(req: SearchRequest, request: Request):
+    def voice_search(req: SearchRequest):
         query = (req.query or "").strip()[:300]
         if not query:
             return {"result": "No query given."}
-        if not search_hits.allow(ip_fn(request)):
-            return JSONResponse(status_code=429, content={"result": "Too many lookups. Please slow down."})
         return {"result": search_fn(query)}
 
     @app.get("/voice/contact")
@@ -423,4 +410,4 @@ def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str]
             raise HTTPException(status_code=403, detail="Forbidden")
         return {"model": model, "session_seconds": seconds, "keys": pool.status()}
 
-    return {"pool": pool, "limits": limits}
+    return {"pool": pool}

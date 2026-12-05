@@ -159,7 +159,12 @@ A page before **What's New** where visitors talk to a Gemini Live assistant (Eng
 | `GEMINI_LIVE_MODEL` | default `gemini-3.8-live`; change if Google renames it |
 | `GEMINI_API_VERSION` | default `v1alpha` (try `v1beta` if token minting fails) |
 | `GEMINI_VOICE` | default `Aoede` |
-| `VOICE_SESSION_SECONDS` (180), `VOICE_PER_HOUR` (4), `VOICE_PER_DAY` (10), `VOICE_KEY_CONCURRENT` (2) | limits |
+| `VOICE_SESSION_SECONDS` (900) | how long one token stays usable |
+| `VOICE_KEY_CONCURRENT` (2) | sessions at once per key — 5 keys = 10 concurrent visitors |
+
+**No visitor limits:** conversations aren't capped by length or by how many a visitor may have. The only ceiling is `VOICE_KEY_CONCURRENT` per key. A session that outlives its token reconnects by itself on a fresh one, and the page calls `/voice/done` when it ends so the key frees up immediately.
+
+**Languages:** the chips send a BCP-47 code (`ta-IN`, `hi-IN`, `fr-FR`, `ja-JP`, `en-US`) that pins Gemini's spoken language, and the prompt tells it that romanised Tamil is Tamil, not Hindi. English is selected by default; Auto lets the model detect. Switching mid-conversation doesn't restart it.
 
 **Key rotation:** sessions are spread over the keys (max 2 at once per key). A key that errors is rested (5 min, doubling up to 6 h; auth errors 6 h) and the next key is used. If a session drops in its first seconds, the page asks for a new token and retries on another key.
 

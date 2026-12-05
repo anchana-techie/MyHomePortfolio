@@ -647,7 +647,6 @@ voice.register(
     app,
     search_fn=lambda q: search_portfolio(q, top_k=4),
     contact_fn=get_contact_info,
-    ip_fn=get_client_ip,
 )
 
 

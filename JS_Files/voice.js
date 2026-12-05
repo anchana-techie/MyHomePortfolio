@@ -29,16 +29,17 @@
   var $ = function (id) { return document.getElementById(id); };
   var els = {
     orb: $('talkOrb'), canvas: $('talkCanvas'), status: $('talkStatus'), hint: $('talkHint'),
-    timer: $('talkTimer'), log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
+    log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
   };
 
   var state = 'idle';           // idle | connecting | listening | thinking | speaking | ended | error
-  var lang = 'auto';
+  var lang = 'en';              // English by default; Auto is a choice, not the fallback
+  var LANG_NAME = { auto: '', en: 'English', ta: 'Tamil', hi: 'Hindi', fr: 'French', ja: 'Japanese' };
   var session = null, tokenInfo = null, startedAt = 0, ready = false, retries = 0, closing = false;
   var micCtx = null, micStream = null, micNode = null, outCtx = null, outGain = null, outAnalyser = null;
-  var nextPlay = 0, playing = new Set(), micLevel = 0, timerId = null, deadline = 0;
+  var nextPlay = 0, playing = new Set(), micLevel = 0;
   var curUser = null, curBot = null, pendingTools = 0, sdk = null;
 
   /* ---------------------------------------------------------------- UI */
@@ -54,7 +55,9 @@
   function setState(s, msg) {
     state = s;
     root.setAttribute('data-state', s);
-    els.status.textContent = msg || STATUS[s] || '';
+    var base = msg || STATUS[s] || '';
+    var live = (s === 'listening' || s === 'speaking' || s === 'thinking');
+    els.status.textContent = (live && LANG_NAME[lang]) ? base + ' \u00b7 ' + LANG_NAME[lang] : base;
     els.orb.setAttribute('aria-pressed', (s !== 'idle' && s !== 'ended' && s !== 'error') ? 'true' : 'false');
     els.orb.setAttribute('aria-label', (s === 'idle' || s === 'ended' || s === 'error') ? 'Start talking' : 'Stop the conversation');
     if (els.end) els.end.hidden = (s === 'idle' || s === 'ended' || s === 'error');
@@ -93,13 +96,6 @@
     });
   }
 
-  function tick() {
-    var left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
-    els.timer.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-    els.timer.hidden = false;
-    root.style.setProperty('--talk-left', String(tokenInfo ? left / tokenInfo.session_seconds : 0));
-    if (left <= 0) { finish('Time is up for this conversation. Tap the orb to start another.'); }
-  }
 
   /* --------------------------------------------------------- backend calls */
   function getJSON(url, opts) {
@@ -242,7 +238,9 @@
           model: info.model,
           config: {
             responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: info.voice } } },
+            speechConfig: info.language_code
+              ? { voiceConfig: { prebuiltVoiceConfig: { voiceName: info.voice } }, languageCode: info.language_code }
+              : { voiceConfig: { prebuiltVoiceConfig: { voiceName: info.voice } } },
             systemInstruction: info.instruction,
             tools: [{ functionDeclarations: info.tools }],
             inputAudioTranscription: {},
@@ -269,14 +267,36 @@
       closeSessionOnly();
       getToken(bad).then(function (info) {
         if (info._status !== 200) return fail(info.message || 'The voice assistant is unavailable right now. Try the text chat.');
-        tokenInfo = info; deadline = Date.now() + info.session_seconds * 1000; startedAt = Date.now();
+        tokenInfo = info; startedAt = Date.now();
         return openSession(info).then(function (s) { session = s; });
       }).catch(function () { fail('The voice connection failed. Please try again, or use the text chat.'); });
+    } else if (!early && retries < 6) {
+      // the Gemini session reached its own limit, or the network blipped: pick the
+      // conversation straight back up on a fresh token
+      retries++;
+      setState('connecting', 'One moment\u2026');
+      closeSessionOnly();
+      getToken(null).then(function (info) {
+        if (info._status !== 200) return fail(info.message || 'The voice assistant is unavailable right now. Try the text chat.');
+        tokenInfo = info; startedAt = Date.now();
+        return openSession(info).then(function (s) { session = s; });
+      }).catch(function () { finish('The connection dropped. Tap the orb to start again.'); });
     } else if (!early) {
       finish('The connection dropped. Tap the orb to start again.');
     } else {
       fail('The voice connection failed. Please try again, or use the text chat.');
     }
+  }
+
+  function releaseToken() {
+    // let the backend free this key's slot right away
+    if (!tokenInfo || !tokenInfo.token) return;
+    var body = JSON.stringify({ failed_token: tokenInfo.token });
+    tokenInfo = null;
+    try {
+      if (navigator.sendBeacon) navigator.sendBeacon(BACKEND + '/voice/done', new Blob([body], { type: 'application/json' }));
+      else fetch(BACKEND + '/voice/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true });
+    } catch (e) {}
   }
 
   function closeSessionOnly() {
@@ -285,12 +305,12 @@
   }
   function teardown() {
     closeSessionOnly();
+    releaseToken();
     stopPlayback();
     if (micNode) { try { micNode.port.onmessage = null; micNode.disconnect(); } catch (e) {} micNode = null; }
     if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
     [micCtx, outCtx].forEach(function (c) { if (c) { try { c.close(); } catch (e) {} } });
     micCtx = outCtx = outGain = outAnalyser = null;
-    clearInterval(timerId); timerId = null; els.timer.hidden = true;
     micLevel = 0; pendingTools = 0; curUser = curBot = null;
   }
   function finish(msg) { teardown(); setState('ended', msg); }
@@ -315,8 +335,7 @@
     Promise.all([tokenP, sdkP, startMic()]).then(function (r) {
       var info = r[0];
       if (info._status !== 200) return fail(info.message || 'The voice assistant is unavailable right now. Try the text chat.');
-      tokenInfo = info; startedAt = Date.now(); deadline = startedAt + info.session_seconds * 1000;
-      clearInterval(timerId); timerId = setInterval(tick, 500); tick();
+      tokenInfo = info; startedAt = Date.now();
       return openSession(info).then(function (s) {
         session = s;
         setTimeout(function () { if (session === s && !ready) markReady(); }, 1500);   // some versions send no setup message
@@ -399,7 +418,15 @@
     var b = e.target.closest('button[data-lang]'); if (!b) return;
     lang = b.getAttribute('data-lang');
     els.langs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-    if (state === 'listening' || state === 'speaking') { stop(); }           // new language = new conversation
+    if (session && ready) {
+      var name = LANG_NAME[lang];
+      try {
+        session.sendRealtimeInput({ text: name
+          ? 'The visitor switched the language to ' + name + '. From now on reply only in ' + name + '. Say one short line in ' + name + ' to confirm.'
+          : 'The visitor switched to automatic language. Reply in whatever language they speak.' });
+      } catch (err) {}
+      setState(state);
+    }
   });
   els.suggest.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-q]'); if (!b) return;
@@ -423,7 +450,6 @@
   // is voice set up on the server?
   getJSON(BACKEND + '/voice/health').then(function (j) {
     if (j && j.enabled === false) { els.stage.hidden = true; els.unavailable.hidden = false; }
-    if (j && j.session_seconds) els.hint.setAttribute('data-seconds', j.session_seconds);
   }).catch(function () {});
 
   setState('idle');
