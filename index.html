@@ -63,7 +63,7 @@
   <link rel="stylesheet" href="CSS_Files/animations.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/id-badge.css?v=20261201" />
   <link rel="stylesheet" href="CSS_Files/skills-orbit.css?v=20261124-3" />
-  <link rel="stylesheet" href="CSS_Files/achievements.css?v=20261124-3" />
+  <link rel="stylesheet" href="CSS_Files/achievements.css?v=20261205" />
   <style>
     /* Small scoped rule for the new nav logo mark - kept inline since the
        shared navigation.css wasn't part of this edit. Move into
@@ -2050,8 +2050,9 @@
       document.getElementById('wnIntro').textContent = data.intro || '';
       var list = document.getElementById('wnList');
       var items = (data.items || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
-      items.forEach(function (it) {
-        var li = el('li', 'wn-item wn-' + (it.type || 'other'));
+      items.forEach(function (it, i) {
+        // the newest entry gets the spotlight treatment; everything else is a plain row
+        var li = el('li', 'wn-item wn-' + (it.type || 'other') + (i === 0 ? ' wn-latest' : ''));
         var when = el('time', 'wn-date', fmtDate(it.date || ''));
         when.setAttribute('datetime', it.date || '');
         li.appendChild(when);
@@ -2059,6 +2060,7 @@
         var card = el(it.link ? 'a' : 'div', 'wn-card');
         if (it.link) card.href = safeHref(it.link);
         var txt = el('div', 'wn-text');
+        if (i === 0) txt.appendChild(el('span', 'wn-new', it.badge || 'New \u00b7 Just landed'));
         txt.appendChild(el('span', 'wn-type', TYPE_LABEL[it.type] || TYPE_LABEL.other));
         txt.appendChild(el('strong', 'wn-title', it.title || ''));
         if (it.text) txt.appendChild(el('span', 'wn-desc', it.text));

@@ -3,6 +3,14 @@
   "intro": "Recent additions to this site and to my work — newest first.",
   "items": [
     {
+      "date": "2026-12-05",
+      "type": "site",
+      "title": "Meet Gwen, my voice assistant",
+      "text": "Ask her about my work out loud — in English, Tamil, Hindi, French or Japanese. She answers in a voice, follows whichever language you speak, and you can cut in anytime.",
+      "link": "#talk",
+      "image": "Animation/phoenix/hover_poster.jpg"
+    },
+    {
       "date": "2026-11-24",
       "type": "achievement",
       "title": "2nd Runner-up at the Nasscom Agentic AI Hackathon",
