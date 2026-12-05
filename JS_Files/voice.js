@@ -28,7 +28,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
-    orb: $('talkOrb'), art: $('talkArt'), status: $('talkStatus'), hint: $('talkHint'),
+    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
@@ -386,44 +386,68 @@
      talked to Gwen once, or on a later visit. Otherwise the orb is tapped and
      the browser asks for the microphone in the usual way. */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var wake = null, wakeWanted = false, wakeFails = 0;
-  var WAKE = /\b(hey|hi|hello|ok|okay|hay)\s*,?\s*(gwen|gwenn|gwyn|gwynn|gween|when|wen|glen|gwendolyn)\b|\bgwen\b/i;
+  var wake = null, wakeWanted = false, wakeFails = 0, wakeOff = false;
+  try { wakeOff = localStorage.getItem('gwen-wake') === 'off'; } catch (e) {}
+  // Chrome rarely hears "Gwen" cleanly, so near-misses count. A bare "when" or
+  // "glen" only counts when a greeting comes first, or it would fire on anything.
+  var WAKE_NAME = /\b(gwen|gwenn|gwyn|gwynn|gween|gwin|guin|gven|gwendolyn)\b/i;
+  var WAKE_NEAR = /\b(hey|hi|hello|ok|okay|hay|a)\s*,?\s*(gwen|gwyn|gween|gwin|guin|gven|when|wen|glen|quinn|gwaine|gren|grin)\b/i;
+  function heard(t) { return WAKE_NAME.test(t) || WAKE_NEAR.test(t); }
   function wakeHint(on) {
     els.hint.textContent = on ? 'Say \u201cHey Gwen\u201d to start \u2014 your mic stays on while you\u2019re on this page.' : '';
+    if (els.wake) {
+      els.wake.hidden = !SR;
+      els.wake.textContent = on ? '\ud83c\udf99 Wake word on' : '\ud83c\udf99 Wake word off';
+      els.wake.setAttribute('aria-pressed', String(!!on));
+    }
   }
   function startWake() {
-    if (!SR || wake || !page.classList.contains('active')) return;
+    if (!SR || wake || wakeOff || !page.classList.contains('active')) return;
     if (state !== 'idle' && state !== 'ended' && state !== 'error') return;
     var r;
     try { r = new SR(); } catch (e) { return; }
     r.continuous = true; r.interimResults = true; r.lang = 'en-IN';
     r.onresult = function (e) {
       for (var i = e.resultIndex; i < e.results.length; i++) {
-        if (WAKE.test(e.results[i][0].transcript)) { stopWake(); start(); return; }
+        var t = e.results[i][0].transcript;
+        if (window.console && console.debug) console.debug('[Gwen] heard:', t);
+        if (heard(t)) { stopWake(); start(); return; }
       }
     };
     r.onerror = function (ev) {
+      // silence and self-restarts are normal: counting them switched the
+      // listener off after a minute of quiet, which is what went wrong
+      if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+      if (window.console && console.debug) console.debug('[Gwen] wake error:', ev.error);
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { wakeWanted = false; wakeHint(false); }
-      else if (++wakeFails > 6) { wakeWanted = false; wakeHint(false); }
+      else if (++wakeFails > 8) { wakeWanted = false; wakeHint(false); }
     };
     r.onend = function () {                       // browsers stop it every so often
       if (wake === r) wake = null;
       if (wakeWanted) setTimeout(startWake, 500);
     };
-    try { r.start(); wake = r; wakeWanted = true; wakeFails = 0; wakeHint(true); } catch (e) {}
+    try { r.start(); wake = r; wakeWanted = true; wakeHint(true); } catch (e) {}
   }
   function stopWake() {
     wakeWanted = false; wakeHint(false);
     if (wake) { var r = wake; wake = null; try { r.onend = null; r.stop(); } catch (e) {} }
   }
   function armWake() {
-    if (!SR || !page.classList.contains('active')) return;
+    if (els.wake) els.wake.hidden = !SR;
+    if (!SR || wakeOff || !page.classList.contains('active')) return;
     if (!navigator.permissions || !navigator.permissions.query) return;   // Safari: after the first talk
     navigator.permissions.query({ name: 'microphone' }).then(function (p) {
       if (p.state === 'granted') startWake();
       p.onchange = function () { if (p.state === 'granted') startWake(); else stopWake(); };
     }).catch(function () {});
   }
+
+  if (els.wake) els.wake.addEventListener('click', function () {
+    wakeOff = !wakeOff;
+    try { localStorage.setItem('gwen-wake', wakeOff ? 'off' : 'on'); } catch (e) {}
+    wakeFails = 0;
+    if (wakeOff) { stopWake(); wakeHint(false); } else armWake();
+  });
 
   /* ----------------------------------------------------------------- start */
   function start() {

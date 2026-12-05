@@ -26,6 +26,12 @@
 }
 .talk-end:hover { border-color: rgba(var(--accent-rgb), .6); color: var(--text); }
 .talk-end[hidden] { display: none; }
+.talk-wake {
+  font: inherit; font-size: .74rem; padding: .3rem .8rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text-muted);
+}
+.talk-wake[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), .55); color: var(--gold); }
+.talk-wake[hidden] { display: none; }
 
 .talk-suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; max-width: 640px; }
 .talk-suggest button {
