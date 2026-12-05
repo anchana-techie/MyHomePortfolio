@@ -30,6 +30,7 @@ Run locally:
 
 Environment variables (Render -> your service -> Environment):
     GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3   Groq keys, tried in order
+    GEMINI_API_KEY ... GEMINI_API_KEY_5            voice assistant keys (see voice.py)
     CHAT_MODEL                                      optional model override
     ADMIN_KEY                                       protects /admin/chat-logs
     LOG_SHEET_WEBHOOK_URL, LOG_SHEET_SECRET         optional Google Sheet log
@@ -57,6 +58,7 @@ from groq import Groq
 from pydantic import BaseModel
 
 from ingest import get_embedder
+import voice
 
 load_dotenv(override=True)
 
@@ -638,6 +640,15 @@ def chat_stream(req: ChatRequest, request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# Voice assistant (Gemini Live): key pool, short-lived tokens, portfolio lookups.
+voice.register(
+    app,
+    search_fn=lambda q: search_portfolio(q, top_k=4),
+    contact_fn=get_contact_info,
+    ip_fn=get_client_ip,
+)
 
 
 @app.get("/")

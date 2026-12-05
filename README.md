@@ -145,3 +145,24 @@ admin/                     content editor (open admin/index.html in Chrome or Ed
 Achievements/              photos for each achievement
 requirements.txt           backend packages (Render)
 ```
+
+## Talk to Me (live voice assistant)
+
+A page before **What's New** where visitors talk to a Gemini Live assistant (English, Tamil, Hindi, French, Japanese; interruptible). Files: `voice.py` (backend), `JS_Files/voice.js`, `CSS_Files/talk.css`, page `#page-talk` in `index.html`.
+
+**How it works:** the browser asks the backend for a short-lived, one-use Gemini token (`POST /voice/token`). The real API keys never reach the page. The browser then talks to Gemini directly, and when the model needs facts it calls `search_portfolio` / `get_contact_info`, served by `/voice/search` and `/voice/contact` from the same index as the text chat.
+
+**Set in Render → Environment:**
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY`, `GEMINI_API_KEY_2` … `_5` | up to 5 keys (or one comma-separated `GEMINI_API_KEYS`) |
+| `GEMINI_LIVE_MODEL` | default `gemini-3.8-live`; change if Google renames it |
+| `GEMINI_API_VERSION` | default `v1alpha` (try `v1beta` if token minting fails) |
+| `GEMINI_VOICE` | default `Aoede` |
+| `VOICE_SESSION_SECONDS` (180), `VOICE_PER_HOUR` (4), `VOICE_PER_DAY` (10), `VOICE_KEY_CONCURRENT` (2) | limits |
+
+**Key rotation:** sessions are spread over the keys (max 2 at once per key). A key that errors is rested (5 min, doubling up to 6 h; auth errors 6 h) and the next key is used. If a session drops in its first seconds, the page asks for a new token and retries on another key.
+
+**Check it:** `/voice/health` shows if voice is enabled; `/voice/status?key=ADMIN_KEY` shows key health (no key material).
+
+**Privacy:** voice streams to Google Gemini; this site stores no audio or transcripts. Free-tier Gemini data may be used by Google, and EEA/UK/Swiss users technically require paid-tier keys, so review the Gemini API terms.

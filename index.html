@@ -51,6 +51,7 @@
   <link rel="stylesheet" href="CSS_Files/education.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/carousel.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/media.css?v=20261201" />
+  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261205" />
   <link rel="stylesheet" href="CSS_Files/csr.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/stick-story.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/footer.css?v=20261124-3" />
@@ -139,6 +140,7 @@
     </button>
     <div class="nav-actions" id="navActions">
       <ul>
+        <li><a href="#talk" data-page="talk" id="nav-talk"><svg class="nav-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Talk to Me</a></li>
         <li><a href="#whats-new" data-page="whatsnew" id="nav-whatsnew">What's New<span class="nav-new-dot" id="navNewDot" hidden aria-label="new"></span></a></li>
         <li><a href="#experience" data-page="YearExperience" id="nav-YearExperience">Experience</a></li>
         <li><a href="#projects" data-page="experience" id="nav-experience">Projects</a></li>
@@ -334,6 +336,52 @@
   </section>
 </div><!-- /page-achievements -->
 
+
+<!-- ═══ TALK TO ME PAGE (live voice assistant: JS_Files/voice.js + voice.py) ═══ -->
+<div class="page" id="page-talk">
+  <section style="border-bottom:none;">
+    <div class="wrap">
+      <div class="section-header">
+        <span class="eyebrow">Talk to Me</span>
+        <div class="eyebrow-rule"></div>
+      </div>
+      <div class="talk" id="talkRoot" data-state="idle" data-sdk="https://esm.run/@google/genai">
+        <p class="personal-intro">Skip the reading. Ask my assistant about my work, projects and skills <em>out loud</em> &ndash; in English, Tamil, Hindi, French or Japanese &ndash; and it answers in a voice. You can interrupt it anytime.</p>
+        <div class="talk-stage" id="talkStage">
+          <div class="talk-langs" id="talkLangs" role="group" aria-label="Language">
+            <button type="button" data-lang="auto" aria-pressed="true">Auto</button>
+            <button type="button" data-lang="en" aria-pressed="false">English</button>
+            <button type="button" data-lang="ta" aria-pressed="false">தமிழ்</button>
+            <button type="button" data-lang="hi" aria-pressed="false">हिन्दी</button>
+            <button type="button" data-lang="fr" aria-pressed="false">Fran&ccedil;ais</button>
+            <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+          </div>
+          <button type="button" class="talk-orb" id="talkOrb" aria-label="Start talking" aria-pressed="false">
+            <canvas id="talkCanvas" width="640" height="640" aria-hidden="true"></canvas>
+            <span class="talk-timer" id="talkTimer" hidden></span>
+          </button>
+          <p class="talk-status" id="talkStatus" role="status" aria-live="polite"></p>
+          <button type="button" class="talk-end" id="talkEnd" hidden>End conversation</button>
+          <div class="talk-suggest" id="talkSuggest">
+            <button type="button" data-q="What does Anchana do, in a nutshell?">What does she do?</button>
+            <button type="button" data-q="Tell me about the SSRS to Databricks migration.">The SSRS migration</button>
+            <button type="button" data-q="What are her main skills and tools?">Her skills</button>
+            <button type="button" data-q="Tell me about the hackathon she placed in.">The hackathon</button>
+            <button type="button" data-q="How can I contact her?">Contact her</button>
+          </div>
+          <p class="talk-hint" id="talkHint"></p>
+          <div class="talk-log" id="talkLog" hidden></div>
+          <div class="talk-contact" id="talkContact" hidden></div>
+          <p class="talk-consent" id="talkConsent">Your voice is streamed live to Google&rsquo;s Gemini so it can answer, and this site doesn&rsquo;t record it. Conversations last a few minutes. Headphones work best.</p>
+        </div>
+        <div class="talk-unavailable" id="talkUnavailable" hidden>
+          <p>The voice assistant is being set up. In the meantime, the text assistant at the bottom right answers the same questions.</p>
+          <button type="button" id="talkOpenChat">Open the chat</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div><!-- /page-talk -->
 
 <!-- ═══ WHAT'S NEW PAGE (JSON_Files/whats-new.json) ═══ -->
 <div class="page" id="page-whatsnew">
@@ -681,7 +729,7 @@
   const PAGE_SLUGS = {
     home: 'home', YearExperience: 'experience', experience: 'projects',
     personal: 'personal-projects', skills: 'skills', education: 'education',
-    achievements: 'achievements', beyondwork: 'beyond-work', CSR: 'csr', whatsnew: 'whats-new'
+    achievements: 'achievements', beyondwork: 'beyond-work', CSR: 'csr', whatsnew: 'whats-new', talk: 'talk'
   };
   const SLUG_PAGES = {};
   Object.keys(PAGE_SLUGS).forEach(function (k) { SLUG_PAGES[PAGE_SLUGS[k]] = k; });
@@ -2728,6 +2776,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) hide(); });
   })();
 </script>
+<script src="JS_Files/voice.js?v=20261205"></script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
 </html>

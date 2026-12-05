@@ -1,0 +1,433 @@
+/* "Talk to Me": a live voice conversation with a Gemini-powered assistant.
+
+   Flow
+   1. Ask the backend (Render) for a short-lived token. The backend picks one of
+      the Gemini keys, so the real key never reaches this page.
+   2. Open a Gemini Live session straight from the browser (Google's JS SDK).
+   3. Stream the microphone to Gemini (16 kHz PCM) and play its spoken answer
+      (24 kHz PCM). The visitor can interrupt at any time.
+   4. When Gemini needs facts it calls search_portfolio; we run that on the
+      backend (same index as the text chat) and hand the result back.
+
+   If a session breaks in its first seconds (a key out of quota, say) we ask the
+   backend for a fresh token, which rotates to another key, and try again.
+
+   The SDK is loaded only when someone presses Start. Its address is in
+   data-sdk on #talkRoot, so it can be changed without touching this file. */
+(function () {
+  'use strict';
+
+  var root = document.getElementById('talkRoot');
+  if (!root) return;
+
+  var BACKEND = (function () {
+    var local = location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    return local ? 'http://127.0.0.1:8000' : 'https://myhome-zb8s.onrender.com';
+  })();
+  var SDK_URL = root.getAttribute('data-sdk') || 'https://esm.run/@google/genai';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    orb: $('talkOrb'), canvas: $('talkCanvas'), status: $('talkStatus'), hint: $('talkHint'),
+    timer: $('talkTimer'), log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
+    consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
+    stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
+  };
+
+  var state = 'idle';           // idle | connecting | listening | thinking | speaking | ended | error
+  var lang = 'auto';
+  var session = null, tokenInfo = null, startedAt = 0, ready = false, retries = 0, closing = false;
+  var micCtx = null, micStream = null, micNode = null, outCtx = null, outGain = null, outAnalyser = null;
+  var nextPlay = 0, playing = new Set(), micLevel = 0, timerId = null, deadline = 0;
+  var curUser = null, curBot = null, pendingTools = 0, sdk = null;
+
+  /* ---------------------------------------------------------------- UI */
+  var STATUS = {
+    idle: 'Tap the orb and start talking',
+    connecting: 'Connecting…',
+    listening: 'Listening…',
+    thinking: 'Thinking…',
+    speaking: 'Speaking… (talk to interrupt)',
+    ended: 'Conversation ended. Tap to talk again',
+    error: ''
+  };
+  function setState(s, msg) {
+    state = s;
+    root.setAttribute('data-state', s);
+    els.status.textContent = msg || STATUS[s] || '';
+    els.orb.setAttribute('aria-pressed', (s !== 'idle' && s !== 'ended' && s !== 'error') ? 'true' : 'false');
+    els.orb.setAttribute('aria-label', (s === 'idle' || s === 'ended' || s === 'error') ? 'Start talking' : 'Stop the conversation');
+    if (els.end) els.end.hidden = (s === 'idle' || s === 'ended' || s === 'error');
+  }
+  function fail(msg) { teardown(); setState('error', msg); }
+
+  function bubble(who, text) {
+    var d = document.createElement('div');
+    d.className = 'talk-msg talk-' + who;
+    d.textContent = text || '';
+    els.log.appendChild(d);
+    els.log.hidden = false;
+    els.log.scrollTop = els.log.scrollHeight;
+    return d;
+  }
+  function addText(which, text) {
+    if (!text) return;
+    if (which === 'user') { curBot = null; if (!curUser) curUser = bubble('user', ''); curUser.textContent += text; }
+    else { curUser = null; if (!curBot) curBot = bubble('bot', ''); curBot.textContent += text; }
+    els.log.scrollTop = els.log.scrollHeight;
+  }
+  function showContact(text) {
+    els.contact.hidden = false;
+    var lines = String(text || '').split('\n').filter(Boolean);
+    els.contact.innerHTML = '';
+    lines.forEach(function (ln) {
+      var m = ln.match(/^(Email|LinkedIn):\s*(.+)$/i);
+      if (!m) return;
+      var a = document.createElement('a');
+      a.textContent = m[2];
+      a.href = /email/i.test(m[1]) ? 'mailto:' + m[2] : m[2];
+      if (!/email/i.test(m[1])) { a.target = '_blank'; a.rel = 'noopener'; }
+      var p = document.createElement('p');
+      var b = document.createElement('b'); b.textContent = m[1] + ' ';
+      p.appendChild(b); p.appendChild(a); els.contact.appendChild(p);
+    });
+  }
+
+  function tick() {
+    var left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    els.timer.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    els.timer.hidden = false;
+    root.style.setProperty('--talk-left', String(tokenInfo ? left / tokenInfo.session_seconds : 0));
+    if (left <= 0) { finish('Time is up for this conversation. Tap the orb to start another.'); }
+  }
+
+  /* --------------------------------------------------------- backend calls */
+  function getJSON(url, opts) {
+    return fetch(url, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; });
+    });
+  }
+  function getToken(failedToken) {
+    return getJSON(BACKEND + '/voice/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: lang, failed_token: failedToken || null })
+    });
+  }
+
+  /* ------------------------------------------------------------- audio out */
+  function b64ToF32(b64) {
+    var bin = atob(b64), n = bin.length >> 1, out = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var v = (bin.charCodeAt(2 * i + 1) << 8) | bin.charCodeAt(2 * i);
+      out[i] = (v & 0x8000 ? v - 0x10000 : v) / 32768;
+    }
+    return out;
+  }
+  function playChunk(b64) {
+    if (!outCtx) return;
+    var f32 = b64ToF32(b64);
+    if (!f32.length) return;
+    var buf = outCtx.createBuffer(1, f32.length, 24000);
+    buf.copyToChannel(f32, 0);
+    var src = outCtx.createBufferSource();
+    src.buffer = buf; src.connect(outGain);
+    var at = Math.max(outCtx.currentTime + 0.03, nextPlay);
+    src.start(at); nextPlay = at + buf.duration;
+    playing.add(src);
+    src.onended = function () { playing.delete(src); if (!playing.size && state === 'speaking') setState('listening'); };
+    if (state !== 'speaking' && state !== 'ended') setState('speaking');
+  }
+  function stopPlayback() {
+    playing.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) {} });
+    playing.clear(); nextPlay = 0;
+  }
+
+  /* -------------------------------------------------------------- mic in */
+  var WORKLET = [
+    'class Down extends AudioWorkletProcessor {',
+    '  constructor(){ super(); this.r = sampleRate/16000; this.p = 0; this.sum = 0; this.n = 0; this.out = []; this.e = 0; this.c = 0; }',
+    '  process(inputs){',
+    '    var ch = inputs[0] && inputs[0][0]; if (!ch) return true;',
+    '    for (var i = 0; i < ch.length; i++){',
+    '      var x = ch[i]; this.sum += x; this.n++; this.e += x*x; this.c++; this.p += 1;',
+    '      if (this.p >= this.r){ this.out.push(this.sum/this.n); this.sum = 0; this.n = 0; this.p -= this.r; }',
+    '    }',
+    '    if (this.out.length >= 640){',
+    '      var a = new Int16Array(this.out.length);',
+    '      for (var k = 0; k < a.length; k++){ var s = Math.max(-1, Math.min(1, this.out[k])); a[k] = s < 0 ? s*32768 : s*32767; }',
+    '      this.port.postMessage({ pcm: a.buffer, level: Math.sqrt(this.e/Math.max(1,this.c)) }, [a.buffer]);',
+    '      this.out = []; this.e = 0; this.c = 0;',
+    '    }',
+    '    return true;',
+    '  }',
+    '}',
+    'registerProcessor("down16", Down);'
+  ].join('\n');
+
+  function bufToB64(buf) {
+    var bytes = new Uint8Array(buf), s = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function startMic() {
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    }).then(function (stream) {
+      micStream = stream;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      micCtx = new AC();
+      var url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+      return micCtx.audioWorklet.addModule(url).then(function () {
+        URL.revokeObjectURL(url);
+        var src = micCtx.createMediaStreamSource(stream);
+        micNode = new AudioWorkletNode(micCtx, 'down16');
+        micNode.port.onmessage = function (e) {
+          micLevel = Math.min(1, e.data.level * 6);
+          if (!session || !ready) return;
+          try { session.sendRealtimeInput({ audio: { data: bufToB64(e.data.pcm), mimeType: 'audio/pcm;rate=16000' } }); } catch (err) {}
+        };
+        src.connect(micNode);                       // not connected to the speakers: no echo
+        return micCtx.resume();
+      });
+    });
+  }
+
+  /* --------------------------------------------------------------- session */
+  function handleMessage(m) {
+    if (!m) return;
+    if (m.setupComplete) { markReady(); }
+    var sc = m.serverContent;
+    if (sc) {
+      markReady();
+      if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
+      if (sc.inputTranscription && sc.inputTranscription.text) addText('user', sc.inputTranscription.text);
+      if (sc.outputTranscription && sc.outputTranscription.text) addText('bot', sc.outputTranscription.text);
+      var parts = sc.modelTurn && sc.modelTurn.parts;
+      if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
+      if (sc.turnComplete) { curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
+    }
+    if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
+    if (m.goAway) { finish('The conversation is wrapping up. Tap the orb to start another.'); }
+  }
+  function markReady() {
+    if (ready) return;
+    ready = true; retries = 0;
+    if (state === 'connecting') setState('listening');
+  }
+  function runTool(call) {
+    pendingTools++; setState('thinking');
+    var args = call.args || {};
+    var job = call.name === 'get_contact_info'
+      ? getJSON(BACKEND + '/voice/contact')
+      : getJSON(BACKEND + '/voice/search', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: String(args.query || '') })
+        });
+    job.then(function (j) {
+      var text = j.result || 'No relevant information found.';
+      if (call.name === 'get_contact_info') showContact(text);
+      return text;
+    }).catch(function () { return 'The lookup failed. Suggest emailing anchana.techie@gmail.com.'; })
+      .then(function (text) {
+        pendingTools--;
+        if (session) { try { session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response: { output: text } }] }); } catch (e) {} }
+        if (!pendingTools && !playing.size && state === 'thinking') setState('listening');
+      });
+  }
+
+  function openSession(info) {
+    ready = false; closing = false;
+    return sdk.GoogleGenAI
+      ? new sdk.GoogleGenAI({ apiKey: info.token, httpOptions: { apiVersion: info.api_version } }).live.connect({
+          model: info.model,
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: info.voice } } },
+            systemInstruction: info.instruction,
+            tools: [{ functionDeclarations: info.tools }],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {}
+          },
+          callbacks: {
+            onopen: function () {},
+            onmessage: handleMessage,
+            onerror: function (e) { onDrop(e && e.message ? e.message : 'error'); },
+            onclose: function (e) { onDrop(e && e.reason ? e.reason : 'closed'); }
+          }
+        })
+      : Promise.reject(new Error('The voice library did not load.'));
+  }
+
+  /* The session ended by itself. Early on, that usually means a key problem. */
+  function onDrop(reason) {
+    if (closing || state === 'idle' || state === 'ended') return;
+    var early = !ready || (Date.now() - startedAt) < 8000;
+    if (early && retries < 2 && tokenInfo) {
+      retries++;
+      var bad = tokenInfo.token;
+      setState('connecting', 'Reconnecting…');
+      closeSessionOnly();
+      getToken(bad).then(function (info) {
+        if (info._status !== 200) return fail(info.message || 'The voice assistant is unavailable right now. Try the text chat.');
+        tokenInfo = info; deadline = Date.now() + info.session_seconds * 1000; startedAt = Date.now();
+        return openSession(info).then(function (s) { session = s; });
+      }).catch(function () { fail('The voice connection failed. Please try again, or use the text chat.'); });
+    } else if (!early) {
+      finish('The connection dropped. Tap the orb to start again.');
+    } else {
+      fail('The voice connection failed. Please try again, or use the text chat.');
+    }
+  }
+
+  function closeSessionOnly() {
+    var s = session; session = null; ready = false;
+    if (s) { closing = true; try { s.close(); } catch (e) {} setTimeout(function () { closing = false; }, 50); }
+  }
+  function teardown() {
+    closeSessionOnly();
+    stopPlayback();
+    if (micNode) { try { micNode.port.onmessage = null; micNode.disconnect(); } catch (e) {} micNode = null; }
+    if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+    [micCtx, outCtx].forEach(function (c) { if (c) { try { c.close(); } catch (e) {} } });
+    micCtx = outCtx = outGain = outAnalyser = null;
+    clearInterval(timerId); timerId = null; els.timer.hidden = true;
+    micLevel = 0; pendingTools = 0; curUser = curBot = null;
+  }
+  function finish(msg) { teardown(); setState('ended', msg); }
+
+  /* ----------------------------------------------------------------- start */
+  function start() {
+    if (state !== 'idle' && state !== 'ended' && state !== 'error') return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !(window.AudioContext || window.webkitAudioContext) || !window.AudioWorkletNode) {
+      return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
+    }
+    retries = 0; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
+    setState('connecting');
+    // audio contexts must be created inside the tap, or phones keep them muted
+    var AC = window.AudioContext || window.webkitAudioContext;
+    try { outCtx = new AC({ sampleRate: 24000 }); } catch (e) { outCtx = new AC(); }
+    outGain = outCtx.createGain(); outAnalyser = outCtx.createAnalyser(); outAnalyser.fftSize = 256;
+    outGain.connect(outAnalyser); outAnalyser.connect(outCtx.destination);
+    outCtx.resume();
+
+    var tokenP = getToken(null);
+    var sdkP = sdk ? Promise.resolve(sdk) : import(SDK_URL).then(function (m) { sdk = m; return m; });
+    Promise.all([tokenP, sdkP, startMic()]).then(function (r) {
+      var info = r[0];
+      if (info._status !== 200) return fail(info.message || 'The voice assistant is unavailable right now. Try the text chat.');
+      tokenInfo = info; startedAt = Date.now(); deadline = startedAt + info.session_seconds * 1000;
+      clearInterval(timerId); timerId = setInterval(tick, 500); tick();
+      return openSession(info).then(function (s) {
+        session = s;
+        setTimeout(function () { if (session === s && !ready) markReady(); }, 1500);   // some versions send no setup message
+        try { s.sendRealtimeInput({ text: 'A visitor just opened the voice chat. Greet them in one short sentence and invite a question about Anchana.' }); } catch (e) {}
+      });
+    }).catch(function (err) {
+      var name = err && err.name;
+      if (name === 'NotAllowedError' || name === 'SecurityError') fail('Microphone access was blocked. Allow the microphone for this site, then tap the orb again.');
+      else if (name === 'NotFoundError') fail('No microphone found on this device.');
+      else if (err && /did not load|Failed to fetch dynamically|import/i.test(String(err.message))) fail('Couldn’t load the voice library. Check your connection, or use the text chat.');
+      else fail('The voice connection failed. Please try again, or use the text chat.');
+    });
+  }
+  function stop() { if (state !== 'idle' && state !== 'ended' && state !== 'error') finish('Conversation ended. Tap to talk again'); }
+
+  /* ----------------------------------------------------------- orb drawing */
+  var ctx2d = els.canvas.getContext('2d'), t0 = performance.now();
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var smooth = 0, freq = new Uint8Array(64);
+  function cssRGB(name, fallback) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  function draw(now) {
+    requestAnimationFrame(draw);
+    if (!root.classList.contains('is-visible')) return;
+    var W = els.canvas.width, H = els.canvas.height, cx = W / 2, cy = H / 2, t = (now - t0) / 1000;
+    var level = 0;
+    if (state === 'speaking' && outAnalyser) {
+      outAnalyser.getByteFrequencyData(freq);
+      var sum = 0; for (var i = 0; i < 24; i++) sum += freq[i];
+      level = Math.min(1, sum / 24 / 160);
+    } else if (state === 'listening') level = micLevel;
+    else if (state === 'thinking') level = 0.18 + 0.1 * Math.sin(t * 6);
+    else if (state === 'connecting') level = 0.12 + 0.08 * Math.sin(t * 8);
+    smooth += (level - smooth) * 0.25;
+    if (reduce) smooth = 0;
+    var a1 = cssRGB('--accent-rgb', '244,114,182'), a2 = cssRGB('--accent2-rgb', '167,139,250');
+    var base = W * 0.27, r = base * (1 + smooth * 0.35);
+    ctx2d.clearRect(0, 0, W, H);
+    // soft glow
+    var g = ctx2d.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 2.1);
+    g.addColorStop(0, 'rgba(' + a1 + ',' + (0.30 + smooth * 0.3) + ')'); g.addColorStop(1, 'rgba(' + a1 + ',0)');
+    ctx2d.fillStyle = g; ctx2d.fillRect(0, 0, W, H);
+    // wobbling blob
+    var idle = (state === 'idle' || state === 'ended' || state === 'error');
+    var amp = idle ? 0.025 : 0.05 + smooth * 0.16;
+    ctx2d.beginPath();
+    for (var k = 0; k <= 120; k++) {
+      var ang = k / 120 * Math.PI * 2;
+      var wob = Math.sin(ang * 3 + t * 1.6) * 0.5 + Math.sin(ang * 5 - t * 2.3) * 0.3 + Math.sin(ang * 2 + t * 0.9) * 0.4;
+      var rr = r * (1 + amp * wob * (reduce ? 0 : 1));
+      var x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
+      if (k === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
+    }
+    ctx2d.closePath();
+    var fill = ctx2d.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    fill.addColorStop(0, 'rgb(' + a1 + ')'); fill.addColorStop(1, 'rgb(' + a2 + ')');
+    ctx2d.fillStyle = fill; ctx2d.fill();
+    // inner highlight
+    var hl = ctx2d.createRadialGradient(cx - r * 0.35, cy - r * 0.4, 0, cx - r * 0.35, cy - r * 0.4, r * 0.9);
+    hl.addColorStop(0, 'rgba(255,255,255,0.55)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx2d.fillStyle = hl; ctx2d.fill();
+    // mic icon when idle
+    if (idle) {
+      ctx2d.strokeStyle = 'rgba(255,255,255,0.95)'; ctx2d.fillStyle = 'rgba(255,255,255,0.95)'; ctx2d.lineWidth = W * 0.012; ctx2d.lineCap = 'round';
+      var u = W * 0.05;
+      ctx2d.beginPath(); ctx2d.roundRect ? ctx2d.roundRect(cx - u * 0.9, cy - u * 2.2, u * 1.8, u * 3.2, u * 0.9) : ctx2d.rect(cx - u * 0.9, cy - u * 2.2, u * 1.8, u * 3.2); ctx2d.fill();
+      ctx2d.beginPath(); ctx2d.arc(cx, cy - u * 0.4, u * 1.7, 0.15 * Math.PI, 0.85 * Math.PI); ctx2d.stroke();
+      ctx2d.beginPath(); ctx2d.moveTo(cx, cy + u * 1.3); ctx2d.lineTo(cx, cy + u * 2.1); ctx2d.stroke();
+    }
+  }
+
+  /* ------------------------------------------------------------------ wire */
+  els.orb.addEventListener('click', function () {
+    if (state === 'idle' || state === 'ended' || state === 'error') start(); else stop();
+  });
+  if (els.end) els.end.addEventListener('click', stop);
+  els.langs.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-lang]'); if (!b) return;
+    lang = b.getAttribute('data-lang');
+    els.langs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    if (state === 'listening' || state === 'speaking') { stop(); }           // new language = new conversation
+  });
+  els.suggest.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-q]'); if (!b) return;
+    var q = b.getAttribute('data-q');
+    if (session && ready) {
+      addText('user', q); curUser = null;
+      try { session.sendRealtimeInput({ text: q }); } catch (err) {}
+    } else { els.hint.textContent = 'Start the conversation first, then you can tap a question – or just ask it out loud.'; }
+  });
+  if (els.openChat) els.openChat.addEventListener('click', function () { var b = document.getElementById('pai-bubble'); if (b) b.click(); });
+
+  // stop when the visitor leaves this page or the tab
+  var page = document.getElementById('page-talk');
+  new MutationObserver(function () {
+    root.classList.toggle('is-visible', page.classList.contains('active'));
+    if (!page.classList.contains('active')) stop();
+  }).observe(page, { attributes: true, attributeFilter: ['class'] });
+  root.classList.toggle('is-visible', page.classList.contains('active'));
+  window.addEventListener('pagehide', function () { teardown(); });
+
+  // is voice set up on the server?
+  getJSON(BACKEND + '/voice/health').then(function (j) {
+    if (j && j.enabled === false) { els.stage.hidden = true; els.unavailable.hidden = false; }
+    if (j && j.session_seconds) els.hint.setAttribute('data-seconds', j.session_seconds);
+  }).catch(function () {});
+
+  setState('idle');
+  requestAnimationFrame(draw);
+
+  window.talkVoice = { start: start, stop: stop, state: function () { return state; } };   // used by the tests
+})();
