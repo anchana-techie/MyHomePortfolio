@@ -346,15 +346,15 @@
         <div class="eyebrow-rule"></div>
       </div>
       <div class="talk" id="talkRoot" data-state="idle" data-sdk="https://esm.run/@google/genai">
-        <p class="personal-intro">Skip the reading. Ask my assistant about my work, projects and skills <em>out loud</em> &ndash; in English, Tamil, Hindi, French or Japanese &ndash; and it answers in a voice. Pick a language below, and you can interrupt it anytime.</p>
+        <p class="personal-intro">Skip the reading. Ask my assistant about my work, projects and skills <em>out loud</em> &ndash; in English, Tamil, Hindi, French or Japanese &ndash; and it answers in a voice. It follows whichever language you speak, and you can interrupt it anytime.</p>
         <div class="talk-stage" id="talkStage">
           <div class="talk-langs" id="talkLangs" role="group" aria-label="Language">
-            <button type="button" data-lang="en" aria-pressed="true">English</button>
+            <button type="button" data-lang="auto" aria-pressed="true">Auto</button>
+            <button type="button" data-lang="en" aria-pressed="false">English</button>
             <button type="button" data-lang="ta" aria-pressed="false">தமிழ்</button>
             <button type="button" data-lang="hi" aria-pressed="false">हिन्दी</button>
             <button type="button" data-lang="fr" aria-pressed="false">Fran&ccedil;ais</button>
             <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
-            <button type="button" data-lang="auto" aria-pressed="false">Auto</button>
           </div>
           <button type="button" class="talk-orb" id="talkOrb" aria-label="Start talking" aria-pressed="false">
             <canvas id="talkCanvas" width="640" height="640" aria-hidden="true"></canvas>
@@ -2774,7 +2774,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) hide(); });
   })();
 </script>
-<script src="JS_Files/voice.js?v=20261205b"></script>
+<script src="JS_Files/voice.js?v=20261205c"></script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
 </html>

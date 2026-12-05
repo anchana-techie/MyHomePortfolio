@@ -164,7 +164,7 @@ A page before **What's New** where visitors talk to a Gemini Live assistant (Eng
 
 **No visitor limits:** conversations aren't capped by length or by how many a visitor may have. The only ceiling is `VOICE_KEY_CONCURRENT` per key. A session that outlives its token reconnects by itself on a fresh one, and the page calls `/voice/done` when it ends so the key frees up immediately.
 
-**Languages:** the chips send a BCP-47 code (`ta-IN`, `hi-IN`, `fr-FR`, `ja-JP`, `en-US`) that pins Gemini's spoken language, and the prompt tells it that romanised Tamil is Tamil, not Hindi. English is selected by default; Auto lets the model detect. Switching mid-conversation doesn't restart it.
+**Languages:** Auto by default — the assistant follows whichever language the visitor speaks and switches with them mid-conversation. It doesn't rely on Gemini's own guess (which hears Hindi for Tamil): `JS_Files/voice.js` reads the visitor's own transcript, decides the language from the script (Tamil, Devanagari, Japanese) or from a word list for romanised Tamil and French, and steers the live session. Picking a chip instead pins that language with a BCP-47 code (`ta-IN`, `hi-IN`, `fr-FR`, `ja-JP`, `en-US`) and turns the following off. Either way the conversation is never restarted.
 
 **Key rotation:** sessions are spread over the keys (max 2 at once per key). A key that errors is rested (5 min, doubling up to 6 h; auth errors 6 h) and the next key is used. If a session drops in its first seconds, the page asks for a new token and retries on another key.
 

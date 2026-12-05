@@ -35,7 +35,9 @@
   };
 
   var state = 'idle';           // idle | connecting | listening | thinking | speaking | ended | error
-  var lang = 'en';              // English by default; Auto is a choice, not the fallback
+  var lang = 'auto';            // follow whatever the visitor speaks
+  var spoken = '';              // the language being spoken right now, in auto mode
+  var heard = '';               // what the last transcript looked like
   var LANG_NAME = { auto: '', en: 'English', ta: 'Tamil', hi: 'Hindi', fr: 'French', ja: 'Japanese' };
   var session = null, tokenInfo = null, startedAt = 0, ready = false, retries = 0, closing = false;
   var micCtx = null, micStream = null, micNode = null, outCtx = null, outGain = null, outAnalyser = null;
@@ -57,7 +59,8 @@
     root.setAttribute('data-state', s);
     var base = msg || STATUS[s] || '';
     var live = (s === 'listening' || s === 'speaking' || s === 'thinking');
-    els.status.textContent = (live && LANG_NAME[lang]) ? base + ' \u00b7 ' + LANG_NAME[lang] : base;
+    var name = LANG_NAME[lang] || LANG_NAME[spoken] || '';
+    els.status.textContent = (live && name) ? base + ' \u00b7 ' + name : base;
     els.orb.setAttribute('aria-pressed', (s !== 'idle' && s !== 'ended' && s !== 'error') ? 'true' : 'false');
     els.orb.setAttribute('aria-label', (s === 'idle' || s === 'ended' || s === 'error') ? 'Start talking' : 'Stop the conversation');
     if (els.end) els.end.hidden = (s === 'idle' || s === 'ended' || s === 'error');
@@ -188,6 +191,38 @@
     });
   }
 
+  /* ------------------------------------------------- which language is this?
+     Gemini's own guess is unreliable for Indian-accented speech (it hears Hindi
+     where Tamil was spoken), so the visitor's transcript decides instead: the
+     script is proof, and for Latin text a short word list separates romanised
+     Tamil and French from English. */
+  var TANGLISH = /\b(naan|nee|neenga|avanga|avaru|avalo|enakku|unakku|ungaluku|irukku|irukkum|iruku|illa|illai|enna|yenna|epdi|eppadi|epadi|romba|konjam|venum|vendam|theriyuma|theriyum|sollu|sollunga|panni|pannunga|pathi|paathi|kekkanum|seri|vanakkam|nandri|aama|ama|appuram|apram|ippo|anga|inga|ennoda|avanoda|avaloda|ungaloda|da|la|ya)\b/i;
+  var FRENCH = /\b(bonjour|salut|merci|oui|non|parle|parlez|pouvez|peux|quoi|quelle|quel|comment|pourquoi|est-ce|s'il|vous|elle|je|tu|nous|avec|dans|pour|ses|son|sa|une|des|les|c'est|qu'est)\b/i;
+  function detect(text) {
+    if (!text) return '';
+    if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+    if (/[\u0900-\u097F]/.test(text)) return 'hi';
+    if (/[\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) return 'ja';
+    var words = text.trim().split(/\s+/);
+    if (words.length < 2 && text.trim().length < 7) return '';   // too little to judge
+    if (TANGLISH.test(text)) return 'ta';
+    if (FRENCH.test(text) || /[\u00e0\u00e2\u00e7\u00e8\u00e9\u00ea\u00ee\u00f4\u00f9\u00fb]/.test(text)) return 'fr';
+    return 'en';
+  }
+  function follow(text) {
+    if (lang !== 'auto' || !session || !ready) return;           // a chosen language wins
+    heard += ' ' + text;
+    if (heard.length > 400) heard = heard.slice(-400);
+    var d = detect(heard);
+    if (!d || d === spoken) return;
+    spoken = d;
+    setState(state);
+    try {
+      session.sendRealtimeInput({ text: 'The visitor is speaking ' + LANG_NAME[d] +
+        '. Reply in ' + LANG_NAME[d] + ' from now on, and keep following them if they change again. Do not mention this note.' });
+    } catch (e) {}
+  }
+
   /* --------------------------------------------------------------- session */
   function handleMessage(m) {
     if (!m) return;
@@ -196,11 +231,11 @@
     if (sc) {
       markReady();
       if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
-      if (sc.inputTranscription && sc.inputTranscription.text) addText('user', sc.inputTranscription.text);
+      if (sc.inputTranscription && sc.inputTranscription.text) { addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); }
       if (sc.outputTranscription && sc.outputTranscription.text) addText('bot', sc.outputTranscription.text);
       var parts = sc.modelTurn && sc.modelTurn.parts;
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
-      if (sc.turnComplete) { curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
+      if (sc.turnComplete) { heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
     if (m.goAway) { finish('The conversation is wrapping up. Tap the orb to start another.'); }
@@ -321,7 +356,7 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !(window.AudioContext || window.webkitAudioContext) || !window.AudioWorkletNode) {
       return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
     }
-    retries = 0; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
+    retries = 0; spoken = ''; heard = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -339,7 +374,7 @@
       return openSession(info).then(function (s) {
         session = s;
         setTimeout(function () { if (session === s && !ready) markReady(); }, 1500);   // some versions send no setup message
-        try { s.sendRealtimeInput({ text: 'A visitor just opened the voice chat. Greet them in one short sentence and invite a question about Anchana.' }); } catch (e) {}
+        try { s.sendRealtimeInput({ text: 'A visitor just opened the voice chat. Greet them in ONE short English sentence, mention they can also speak Tamil, Hindi, French or Japanese, and invite a question about Anchana.' }); } catch (e) {}
       });
     }).catch(function (err) {
       var name = err && err.name;
@@ -417,13 +452,14 @@
   els.langs.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-lang]'); if (!b) return;
     lang = b.getAttribute('data-lang');
+    spoken = ''; heard = '';
     els.langs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
     if (session && ready) {
       var name = LANG_NAME[lang];
       try {
         session.sendRealtimeInput({ text: name
           ? 'The visitor switched the language to ' + name + '. From now on reply only in ' + name + '. Say one short line in ' + name + ' to confirm.'
-          : 'The visitor switched to automatic language. Reply in whatever language they speak.' });
+          : 'The visitor switched to automatic language. From now on reply in whatever language they speak, and follow them whenever they change.' });
       } catch (err) {}
       setState(state);
     }
@@ -455,5 +491,6 @@
   setState('idle');
   requestAnimationFrame(draw);
 
-  window.talkVoice = { start: start, stop: stop, state: function () { return state; } };   // used by the tests
+  window.talkVoice = { start: start, stop: stop, state: function () { return state; } };
+  window.__detect = detect;   // used by the tests
 })();
