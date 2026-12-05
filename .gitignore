@@ -6,3 +6,5 @@ logs/
 
 # Python cache
 __pycache__/
+
+api_keys.txt
