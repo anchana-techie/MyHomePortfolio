@@ -82,6 +82,18 @@
     else { curUser = null; if (!curBot) curBot = bubble('bot', ''); curBot.textContent += text; }
     els.log.scrollTop = els.log.scrollHeight;
   }
+  // Gemini sometimes repeats a reply's transcript as one final chunk, which would
+  // show the same sentence twice. If the last two replies overlap, keep the longer.
+  function dedupe() {
+    var msgs = els.log.querySelectorAll('.talk-bot');
+    if (msgs.length < 2) return;
+    var a = msgs[msgs.length - 2], b = msgs[msgs.length - 1];
+    var ta = a.textContent.trim(), tb = b.textContent.trim();
+    if (!ta || !tb) return;
+    if (ta.indexOf(tb) === 0) { b.remove(); if (curBot === b) curBot = a; }
+    else if (tb.indexOf(ta) === 0) { a.remove(); }
+  }
+
   function showContact(text) {
     els.contact.hidden = false;
     var lines = String(text || '').split('\n').filter(Boolean);
@@ -235,7 +247,7 @@
       if (sc.outputTranscription && sc.outputTranscription.text) addText('bot', sc.outputTranscription.text);
       var parts = sc.modelTurn && sc.modelTurn.parts;
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
-      if (sc.turnComplete) { heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
+      if (sc.turnComplete) { heard = ''; dedupe(); curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
     if (m.goAway) { finish('The conversation is wrapping up. Tap the orb to start another.'); }

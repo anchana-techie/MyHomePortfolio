@@ -138,7 +138,7 @@
   },
   {
     "title": "Portfolio Website Navigation & Chatbot Scope",
-    "text": "Anchana's portfolio website has these sections in the top menu: Experience (career timeline and stats), Projects (work projects), Personal Projects (Game Hub and Life Tracker), Skills (skills grid and a solar-system view), Education (degree and course certifications), Achievements (hackathons and awards, including 2nd Runner-up at the Nasscom Agentic AI Hackathon 2026), Beyond Work (art and painting, badminton, clay sculpting, table tennis), CSR (community service), What's New (latest additions) and Resume. This chat assistant answers questions about all of these."
+    "text": "Anchana's portfolio website has these sections in the top menu: Experience (career timeline and stats), Projects (work projects), Personal Projects (Game Hub and Life Tracker), Skills (skills grid and a solar-system view), Education (degree and course certifications), Achievements (hackathons and awards, including 2nd Runner-up (third place) at the Nasscom Agentic AI Hackathon 2026), Beyond Work (art and painting, badminton, clay sculpting, table tennis), CSR (community service), What's New (latest additions) and Resume. This chat assistant answers questions about all of these."
   },
   {
     "id": "personal_projects_overview",
@@ -158,12 +158,12 @@
   {
     "id": "achievements_overview",
     "title": "Achievements and Awards",
-    "text": "Anchana's achievements include finishing 2nd Runner-up at the Nasscom Agentic AI Hackathon 2026 (Mar–Jul 2026) with her team Core I7 from Indium Software, in the Enterprise Knowledge Copilot (RAG + Agentic Workflow) track. She also holds the Databricks Certified Data Engineer Associate certification, and has won recognition in art, badminton and table tennis outside work."
+    "text": "Anchana's achievements include finishing 2nd Runner-up (third place) at the Nasscom Agentic AI Hackathon 2026 (Mar–Jul 2026) with her team Core I7 from Indium Software, in the Enterprise Knowledge Copilot (RAG + Agentic Workflow) track. She also holds the Databricks Certified Data Engineer Associate certification, and has won recognition in art, badminton and table tennis outside work."
   },
   {
     "id": "achievement_nasscom_2026",
-    "title": "Achievement: Nasscom Agentic AI Hackathon 2026 — 2nd Runner-up",
-    "text": "Anchana and her team Core I7 from Indium Software were 2nd Runner-up at the Nasscom Agentic AI Hackathon (AI-Code Sarathi · EXCEL Hackathon), which ran from March to July 2026; the grand finale and awards were at Nasscom's Agentic AI Confluence 2026 in July 2026. They competed in use case 2, Enterprise Knowledge Copilot — RAG + Agentic Workflow, and each team member received a Certificate of Excellence. The seven team members were Padmanaban U, Sharan S, Anchana Prabakaran, Deepika Gadi Krishnareddygari, JaiVishwa S P, Rajashree S and Sahithya Padmanabhan. The problem they solved: employees lose time hunting for information spread across policies, SOPs, project documents and support tickets. Their secure Enterprise Knowledge Copilot gives accurate, source-backed answers while respecting role-based access control (RBAC), so people only see what they are authorised to see."
+    "title": "Achievement: Nasscom Agentic AI Hackathon 2026 — 2nd Runner-up (third place)",
+    "text": "Anchana and her team Core I7 from Indium Software were 2nd Runner-up (third place) at the Nasscom Agentic AI Hackathon (AI-Code Sarathi · EXCEL Hackathon), which ran from March to July 2026; the grand finale and awards were at Nasscom's Agentic AI Confluence 2026 in July 2026. They competed in use case 2, Enterprise Knowledge Copilot — RAG + Agentic Workflow, and each team member received a Certificate of Excellence. The seven team members were Padmanaban U, Sharan S, Anchana Prabakaran, Deepika Gadi Krishnareddygari, JaiVishwa S P, Rajashree S and Sahithya Padmanabhan. The problem they solved: employees lose time hunting for information spread across policies, SOPs, project documents and support tickets. Their secure Enterprise Knowledge Copilot gives accurate, source-backed answers while respecting role-based access control (RBAC), so people only see what they are authorised to see."
   },
   {
     "id": "achievement_nasscom_2026_pipeline",
