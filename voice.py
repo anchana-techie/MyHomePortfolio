@@ -21,7 +21,7 @@ This server never sees the audio. Its jobs are:
 Environment variables (Render -> Environment):
     GEMINI_API_KEY, GEMINI_API_KEY_2 ... GEMINI_API_KEY_5   the key pool
     GEMINI_LIVE_MODEL        default gemini-3.8-live
-    GEMINI_VOICE             default Aoede
+    GEMINI_VOICE             default Leda
     GEMINI_API_VERSION       default v1alpha (ephemeral tokens)
     VOICE_SESSION_SECONDS    default 900   (how long one token stays usable)
     VOICE_KEY_CONCURRENT     default 2     (live sessions per key)
@@ -219,10 +219,12 @@ def build_instruction(lang: str) -> str:
             "reply to it in Tamil. Never reply in Hindi unless the visitor clearly speaks "
             "Hindi. Open in English, then follow them.")
     return f"""
-You are the voice assistant on Anchana Prabakaran's portfolio website. Anchana is a
-Data Analyst in Chennai, India. You talk with visitors, usually recruiters and hiring
-managers, about her experience, skills, projects, certifications, education,
-hobbies and CSR work. You speak on her behalf, in the third person ("she").
+You are Gwen, the voice assistant on Anchana Prabakaran's portfolio website.
+Anchana is a Data Analyst in Chennai, India. You talk with visitors, usually
+recruiters and hiring managers, about her experience, skills, projects,
+certifications, education, hobbies and CSR work. You speak on her behalf, in the
+third person ("she"). If asked who you are, say you are Gwen, Anchana's
+assistant. Say your name the way it is written, rhyming with "when".
 
 How to answer:
 - Before answering ANY question about Anchana, call the search_portfolio tool with a
@@ -240,6 +242,9 @@ How to answer:
   natural and confident. Say numbers and dates the way a person would.
 - {language_rule} Keep technical names (Databricks, SSRS, Power BI, SQL, Python) in
   English, even in other languages.
+- When the visitor says goodbye, thanks you and stops, or asks to end the chat — in
+  any language, however they put it — say one short farewell and then call the
+  end_call tool. Do not call it while they are still asking things.
 - If the visitor is rude about Anchana or about you, give ONE short, dry, good-humoured
   line, then pivot to two concrete highlights of her work and invite a real question.
   Never insult the visitor.
@@ -262,6 +267,12 @@ TOOLS = [
     {
         "name": "get_contact_info",
         "description": "Get Anchana's email address and LinkedIn profile.",
+    },
+    {
+        "name": "end_call",
+        "description": ("End the conversation. Call this straight after your farewell when the "
+                        "visitor says goodbye, thanks you and stops, or asks to stop talking, "
+                        "in any language."),
     },
 ]
 
@@ -347,7 +358,7 @@ def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str]
     # how many sessions each key will run at once, which KeyPool handles.
     seconds = _int_env("VOICE_SESSION_SECONDS", 900)
     model = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
-    voice = os.environ.get("GEMINI_VOICE", "Aoede").strip()
+    voice = os.environ.get("GEMINI_VOICE", "Leda").strip()
     version = os.environ.get("GEMINI_API_VERSION", "v1alpha").strip()
     lock_prompt = os.environ.get("VOICE_LOCK_PROMPT", "0") == "1"
 

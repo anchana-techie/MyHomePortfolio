@@ -160,11 +160,15 @@ A page before **What's New** where visitors talk to a Gemini Live assistant (Eng
 | `GEMINI_API_KEY`, `GEMINI_API_KEY_2` … `_5` | up to 5 keys (or one comma-separated `GEMINI_API_KEYS`) |
 | `GEMINI_LIVE_MODEL` | default `gemini-3.8-live`; change if Google renames it |
 | `GEMINI_API_VERSION` | default `v1alpha` (try `v1beta` if token minting fails) |
-| `GEMINI_VOICE` | default `Aoede` |
+| `GEMINI_VOICE` | default `Leda` — other prebuilt names include Aoede, Kore, Zephyr, Puck, Charon, Fenrir, Orus; check your AI Studio console for what the model supports |
 | `VOICE_SESSION_SECONDS` (900) | how long one token stays usable |
 | `VOICE_KEY_CONCURRENT` (2) | sessions at once per key — 5 keys = 10 concurrent visitors |
 
 **No visitor limits:** conversations aren't capped by length or by how many a visitor may have. The only ceiling is `VOICE_KEY_CONCURRENT` per key. A session that outlives its token reconnects by itself on a fresh one, and the page calls `/voice/done` when it ends so the key frees up immediately.
+
+**Gwen:** the assistant is named Gwen and introduces herself. She ends the conversation herself through an `end_call` tool when the visitor says goodbye in any language, backed by a short list of unmistakable farewells in `JS_Files/voice.js`.
+
+**"Hey Gwen":** where the browser already has microphone permission — after a first conversation, or on a return visit — the page listens for the wake word with the browser's own speech recognition and starts the call when it hears it, with a line under the orb saying the mic is on. Where permission hasn't been given it stays silent and the visitor taps. Chrome, Edge and Safari only; Firefox falls back to tapping.
 
 **Languages:** Auto by default — the assistant follows whichever language the visitor speaks and switches with them mid-conversation. It doesn't rely on Gemini's own guess (which hears Hindi for Tamil): `JS_Files/voice.js` reads the visitor's own transcript, decides the language from the script (Tamil, Devanagari, Japanese) or from a word list for romanised Tamil and French, and steers the live session. Picking a chip instead pins that language with a BCP-47 code (`ta-IN`, `hi-IN`, `fr-FR`, `ja-JP`, `en-US`) and turns the following off. Either way the conversation is never restarted.
 

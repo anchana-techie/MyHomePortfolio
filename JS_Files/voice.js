@@ -42,16 +42,16 @@
   var session = null, tokenInfo = null, startedAt = 0, ready = false, retries = 0, closing = false;
   var micCtx = null, micStream = null, micNode = null, outCtx = null, outGain = null, outAnalyser = null;
   var nextPlay = 0, playing = new Set(), micLevel = 0;
-  var curUser = null, curBot = null, pendingTools = 0, sdk = null;
+  var curUser = null, curBot = null, pendingTools = 0, sdk = null, byeTimer = 0;
 
   /* ---------------------------------------------------------------- UI */
   var STATUS = {
-    idle: 'Tap the orb and start talking',
+    idle: 'Tap the fire, or say \u201cHey Gwen\u201d',
     connecting: 'Connecting…',
     listening: 'Listening…',
     thinking: 'Thinking…',
     speaking: 'Speaking… (talk to interrupt)',
-    ended: 'Conversation ended. Tap to talk again',
+    ended: 'Conversation ended. Tap the fire to talk again',
     error: ''
   };
   function setState(s, msg) {
@@ -244,7 +244,7 @@
     if (sc) {
       markReady();
       if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
-      if (sc.inputTranscription && sc.inputTranscription.text) { addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); }
+      if (sc.inputTranscription && sc.inputTranscription.text) { addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); maybeBye(sc.inputTranscription.text); }
       if (sc.outputTranscription && sc.outputTranscription.text) addText('bot', sc.outputTranscription.text);
       var parts = sc.modelTurn && sc.modelTurn.parts;
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
@@ -258,7 +258,24 @@
     ready = true; retries = 0;
     if (state === 'connecting') setState('listening');
   }
+  // Gwen ends the call herself through the end_call tool, which understands any
+  // phrasing. These are only the unmistakable farewells, as a backstop. \b does
+  // not work around Tamil, Devanagari or Japanese, so those are matched plainly,
+  // and a bare "thanks" is left out: it is said mid-conversation all the time.
+  var BYE_LATIN = /\b(bye|bye bye|byebye|goodbye|good bye|see you|see ya|catch you later|that'?s all for now|poitu varen|poyittu varen|poitu vaanga|appuram paakalam|alvida|au revoir|a bientot|sayonara|mata ne)\b/i;
+  var BYE_OTHER = /(\u0baa\u0bcb\u0baf\u0bbf\u0b9f\u0bcd\u0b9f\u0bc1\s*\u0bb5\u0bb0\u0bc7\u0ba9\u0bcd|\u0b85\u0baa\u0bcd\u0baa\u0bc1\u0bb1\u0bae\u0bcd\s*\u0baa\u0bbe\u0bb0\u0bcd\u0b95\u0bcd\u0b95\u0bb2\u0bbe\u0bae\u0bcd|\u0905\u0932\u0935\u093f\u0926\u093e|\u092b\u093f\u0930\u0020\u092e\u093f\u0932\u0947\u0902\u0917\u0947|\u3055\u3088\u3046\u306a\u3089|\u307e\u305f\u306d|\u30d0\u30a4\u30d0\u30a4)/;
+  function maybeBye(text) {
+    if (!text || !session || !ready) return;
+    if (!BYE_LATIN.test(text) && !BYE_OTHER.test(text)) return;
+    byeTimer = setTimeout(function () { if (state !== 'idle' && state !== 'ended') finish('Thanks for stopping by. Tap the fire to talk again.'); }, 4200);
+  }
+
   function runTool(call) {
+    if (call.name === 'end_call') {
+      if (session) { try { session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response: { output: 'ok' } }] }); } catch (e) {} }
+      setTimeout(function () { finish('Thanks for stopping by. Tap the fire to talk again.'); }, 2600);
+      return;
+    }
     pendingTools++; setState('thinking');
     var args = call.args || {};
     var job = call.name === 'get_contact_info'
@@ -359,9 +376,54 @@
     if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
     [micCtx, outCtx].forEach(function (c) { if (c) { try { c.close(); } catch (e) {} } });
     micCtx = outCtx = outGain = outAnalyser = null;
-    micLevel = 0; pendingTools = 0; curUser = curBot = null;
+    clearTimeout(byeTimer); micLevel = 0; pendingTools = 0; curUser = curBot = null;
   }
-  function finish(msg) { teardown(); setState('ended', msg); }
+  function finish(msg) { teardown(); setState('ended', msg); setTimeout(armWake, 900); }
+
+  /* ------------------------------------------------------- "Hey Gwen" ----
+     The browser can only hear a wake word if the microphone is already on, so
+     this arms itself only where permission has been granted: after someone has
+     talked to Gwen once, or on a later visit. Otherwise the orb is tapped and
+     the browser asks for the microphone in the usual way. */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var wake = null, wakeWanted = false, wakeFails = 0;
+  var WAKE = /\b(hey|hi|hello|ok|okay|hay)\s*,?\s*(gwen|gwenn|gwyn|gwynn|gween|when|wen|glen|gwendolyn)\b|\bgwen\b/i;
+  function wakeHint(on) {
+    els.hint.textContent = on ? 'Say \u201cHey Gwen\u201d to start \u2014 your mic stays on while you\u2019re on this page.' : '';
+  }
+  function startWake() {
+    if (!SR || wake || !page.classList.contains('active')) return;
+    if (state !== 'idle' && state !== 'ended' && state !== 'error') return;
+    var r;
+    try { r = new SR(); } catch (e) { return; }
+    r.continuous = true; r.interimResults = true; r.lang = 'en-IN';
+    r.onresult = function (e) {
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        if (WAKE.test(e.results[i][0].transcript)) { stopWake(); start(); return; }
+      }
+    };
+    r.onerror = function (ev) {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { wakeWanted = false; wakeHint(false); }
+      else if (++wakeFails > 6) { wakeWanted = false; wakeHint(false); }
+    };
+    r.onend = function () {                       // browsers stop it every so often
+      if (wake === r) wake = null;
+      if (wakeWanted) setTimeout(startWake, 500);
+    };
+    try { r.start(); wake = r; wakeWanted = true; wakeFails = 0; wakeHint(true); } catch (e) {}
+  }
+  function stopWake() {
+    wakeWanted = false; wakeHint(false);
+    if (wake) { var r = wake; wake = null; try { r.onend = null; r.stop(); } catch (e) {} }
+  }
+  function armWake() {
+    if (!SR || !page.classList.contains('active')) return;
+    if (!navigator.permissions || !navigator.permissions.query) return;   // Safari: after the first talk
+    navigator.permissions.query({ name: 'microphone' }).then(function (p) {
+      if (p.state === 'granted') startWake();
+      p.onchange = function () { if (p.state === 'granted') startWake(); else stopWake(); };
+    }).catch(function () {});
+  }
 
   /* ----------------------------------------------------------------- start */
   function start() {
@@ -369,6 +431,7 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !(window.AudioContext || window.webkitAudioContext) || !window.AudioWorkletNode) {
       return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
     }
+    stopWake();
     retries = 0; spoken = ''; heard = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
@@ -387,7 +450,7 @@
       return openSession(info).then(function (s) {
         session = s;
         setTimeout(function () { if (session === s && !ready) markReady(); }, 1500);   // some versions send no setup message
-        try { s.sendRealtimeInput({ text: 'A visitor just opened the voice chat. Greet them in ONE short English sentence, mention they can also speak Tamil, Hindi, French or Japanese, and invite a question about Anchana.' }); } catch (e) {}
+        try { s.sendRealtimeInput({ text: 'A visitor just opened the voice chat. In ONE short English sentence: say you are Gwen, Anchana\u2019s assistant, mention they can also speak Tamil, Hindi, French or Japanese, and invite a question.' }); } catch (e) {}
       });
     }).catch(function (err) {
       var name = err && err.name;
@@ -435,10 +498,13 @@
     var on = page.classList.contains('active');
     root.classList.toggle('is-visible', on);
     if (on && window.TalkPhoenix) window.TalkPhoenix.load();
-    if (!on) stop();
+    if (on) armWake(); else { stopWake(); stop(); }
   }).observe(page, { attributes: true, attributeFilter: ['class'] });
   root.classList.toggle('is-visible', page.classList.contains('active'));
-  window.addEventListener('pagehide', function () { teardown(); });
+  window.addEventListener('pagehide', function () { stopWake(); teardown(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopWake(); else if (page.classList.contains('active')) armWake();
+  });
 
   // is voice set up on the server?
   getJSON(BACKEND + '/voice/health').then(function (j) {
@@ -447,6 +513,7 @@
 
   if (window.TalkPhoenix) window.TalkPhoenix.mount(els.art);
   setState('idle');
+  armWake();
 
   window.talkVoice = { start: start, stop: stop, state: function () { return state; } };
   window.__detect = detect;   // used by the tests
