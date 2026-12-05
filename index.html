@@ -51,7 +51,7 @@
   <link rel="stylesheet" href="CSS_Files/education.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/carousel.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/media.css?v=20261201" />
-  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261205e" />
+  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261205f" />
   <link rel="stylesheet" href="CSS_Files/csr.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/stick-story.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/footer.css?v=20261124-3" />
@@ -348,6 +348,7 @@
       <div class="talk" id="talkRoot" data-state="idle" data-sdk="https://esm.run/@google/genai">
         <p class="personal-intro">Skip the reading. Meet <strong>Gwen</strong>, my voice assistant &ndash; ask her about my work, projects and skills <em>out loud</em>, in English, Tamil, Hindi, French or Japanese. She follows whichever language you speak, you can interrupt her anytime, and saying goodbye ends the chat.</p>
         <div class="talk-stage" id="talkStage">
+          <div class="talk-side">
           <div class="talk-langs" id="talkLangs" role="group" aria-label="Language">
             <button type="button" data-lang="auto" aria-pressed="true">Auto</button>
             <button type="button" data-lang="en" aria-pressed="false">English</button>
@@ -363,6 +364,10 @@
           <p class="talk-status" id="talkStatus" role="status" aria-live="polite"></p>
           <button type="button" class="talk-end" id="talkEnd" hidden>End conversation</button>
           <button type="button" class="talk-wake" id="talkWake" aria-pressed="false" hidden>🎙 Wake word off</button>
+          <p class="talk-hint" id="talkHint"></p>
+          </div><!-- /talk-side -->
+
+          <div class="talk-chat">
           <div class="talk-suggest" id="talkSuggest">
             <button type="button" data-q="What does Anchana do, in a nutshell?">What does she do?</button>
             <button type="button" data-q="Tell me about the SSRS to Databricks migration.">The SSRS migration</button>
@@ -370,9 +375,9 @@
             <button type="button" data-q="Tell me about the hackathon she placed in.">The hackathon</button>
             <button type="button" data-q="How can I contact her?">Contact her</button>
           </div>
-          <p class="talk-hint" id="talkHint"></p>
           <div class="talk-log" id="talkLog" hidden></div>
           <div class="talk-contact" id="talkContact" hidden></div>
+          </div><!-- /talk-chat -->
         </div>
         <div class="talk-unavailable" id="talkUnavailable" hidden>
           <p>Gwen is being set up. In the meantime, the text assistant at the bottom right answers the same questions.</p>
@@ -2780,7 +2785,7 @@
 </script>
 <script src="JS_Files/flame.js?v=20261205"></script>
 <script src="JS_Files/phoenix.js?v=20261205b"></script>
-<script src="JS_Files/voice.js?v=20261205h"></script>
+<script src="JS_Files/voice.js?v=20261205i"></script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
 </html>

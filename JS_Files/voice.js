@@ -523,6 +523,7 @@
     root.classList.toggle('is-visible', on);
     if (on && window.TalkPhoenix) window.TalkPhoenix.load();
     if (on) armWake(); else { stopWake(); stop(); }
+    fitPage(on);
   }).observe(page, { attributes: true, attributeFilter: ['class'] });
   root.classList.toggle('is-visible', page.classList.contains('active'));
   window.addEventListener('pagehide', function () { stopWake(); teardown(); });
@@ -530,12 +531,24 @@
     if (document.hidden) stopWake(); else if (page.classList.contains('active')) armWake();
   });
 
+  // On a wide screen the page is sized to the window so nothing scrolls but the
+  // transcript. Narrow or short screens keep the normal stacked, scrolling page.
+  function fitPage(on) {
+    var wide = matchMedia('(min-width: 950px) and (min-height: 600px)').matches;
+    document.body.classList.toggle('talk-fixed', !!on && wide);
+    if (!on || !wide) { root.style.removeProperty('--talk-h'); return; }
+    var top = els.stage.getBoundingClientRect().top;
+    root.style.setProperty('--talk-h', Math.max(340, window.innerHeight - top - 36) + 'px');
+  }
+  window.addEventListener('resize', function () { fitPage(page.classList.contains('active')); });
+
   // is voice set up on the server?
   getJSON(BACKEND + '/voice/health').then(function (j) {
     if (j && j.enabled === false) { els.stage.hidden = true; els.unavailable.hidden = false; }
   }).catch(function () {});
 
   if (window.TalkPhoenix) window.TalkPhoenix.mount(els.art);
+  fitPage(page.classList.contains('active'));
   setState('idle');
   armWake();
 

@@ -2,6 +2,7 @@
 .talk { max-width: 760px; margin: 0 auto; text-align: center; }
 .talk .personal-intro { margin-inline: auto; }
 .talk-stage { display: flex; flex-direction: column; align-items: center; gap: 1rem; margin-top: 1.6rem; }
+.talk-side, .talk-chat { display: flex; flex-direction: column; align-items: center; gap: 1rem; width: 100%; }
 
 .talk-langs { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
 .talk-langs button {
@@ -118,3 +119,40 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
 .talk-art[data-ph="speaking"] .talk-bird.on { filter: brightness(1.32) saturate(1.14); transform: scale(1.045); }
 .talk-art[data-ph="dust"] .talk-flame { transition: opacity .9s ease; }
 @media (prefers-reduced-motion: reduce) { .talk-bird, .talk-flame, .talk-glow { transition-duration: .2s; } }
+
+
+/* ── Two columns on a wide screen: Gwen on the left, the conversation on the
+   right, and the page itself doesn't scroll — only the transcript does. ───── */
+/* on a short laptop screen the intro costs the orb its height */
+@media (min-width: 950px) and (max-height: 820px) {
+  .talk .personal-intro { display: none; }
+}
+@media (min-width: 950px) and (min-height: 600px) {
+  .talk { max-width: 1180px; }
+  .talk .personal-intro { max-width: 76ch; margin-bottom: .5rem; font-size: .9rem; }
+  .talk-stage {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);        /* or the row grows past the window */
+    gap: 2.2rem; align-items: stretch; margin-top: 1rem;
+    height: var(--talk-h, 60vh);
+  }
+  .talk-side { justify-content: flex-start; gap: .8rem; min-height: 0; overflow: hidden; }
+  .talk-chat { align-items: stretch; min-height: 0; gap: .7rem; }
+  /* the orb takes whatever height the column has left, so a short window
+     shrinks it instead of pushing the controls off the bottom */
+  .talk-orbwrap { flex: 1 1 auto; width: auto; height: auto; min-height: 150px; max-height: 420px; align-self: center; }
+  .talk-log { flex: 1 1 auto; max-height: none; min-height: 0; }
+  .talk-log[hidden] { display: flex; }               /* keep the column steady */
+  .talk-log:empty::after {
+    content: "Your conversation will appear here.";
+    margin: auto; color: var(--text-muted); font-size: .84rem;
+  }
+  .talk-suggest { justify-content: flex-start; max-width: none; }
+  .talk-hint { min-height: 2.2em; }
+
+  /* no page scroll while this page is open: the root scrolls too, so both
+     have to be pinned or the window still creeps down a few pixels */
+  html:has(body.talk-fixed), body.talk-fixed { overflow: hidden; height: 100%; }
+  body.talk-fixed footer { display: none; }
+}
+
