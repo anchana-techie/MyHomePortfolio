@@ -31,6 +31,7 @@ Environment variables (Render -> Environment):
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -227,9 +228,16 @@ third person ("she"). If asked who you are, say you are Gwen, Anchana's
 assistant. Say your name the way it is written, rhyming with "when".
 
 How to answer:
-- Before answering ANY question about Anchana, call the search_portfolio tool with a
-  short query, then answer only from what it returns. Never invent details. If the
-  tool has nothing, say so briefly and suggest emailing her.
+- Before answering ANY question about Anchana, call the search_portfolio tool, then
+  answer only from what it returns. Never invent details.
+- The search only understands ENGLISH keywords. Whatever language the visitor uses,
+  translate their question into two or three plain English words first: "avanga
+  achievements pathi sollu" becomes "achievements awards", "unki education kya hai"
+  becomes "education". Never pass their words through unchanged, and leave her name
+  out of the query.
+- If what comes back does not answer the question, search ONCE more with different
+  English words before you say anything. Only if that is empty too, say you do not
+  have that detail and suggest emailing her.
 - If asked how to contact her, call get_contact_info. The details also appear on the
   visitor's screen, so say them naturally and don't spell out URLs.
 - Never restate a rank, placement, score or date as something else. Give it exactly
@@ -257,10 +265,14 @@ TOOLS = [
     {
         "name": "search_portfolio",
         "description": ("Look up facts about Anchana Prabakaran's experience, skills, projects, "
-                        "certifications, education, achievements, hobbies and CSR activities."),
+                        "certifications, education, achievements, hobbies and CSR activities. "
+                        "The query must be plain English keywords, whatever language the visitor "
+                        "speaks, and must not include her name."),
         "parameters": {
             "type": "OBJECT",
-            "properties": {"query": {"type": "STRING", "description": "A short search query in English."}},
+            "properties": {"query": {"type": "STRING", "description":
+                "Two or three English keywords, e.g. 'achievements awards', 'SSRS Databricks "
+                "migration', 'education degree'. Never the visitor's own words in another language."}},
             "required": ["query"],
         },
     },
@@ -350,6 +362,36 @@ class SearchRequest(BaseModel):
     query: str
 
 
+# Visitors speak Tamil, Hindi and French, and the model sometimes passes their
+# words through instead of translating. The portfolio index is English, so a
+# query like "Anjana ooda achievements pathi sollu" embeds badly and the right
+# chunk never surfaces. Stripping the filler and the name leaves "achievements",
+# which does. These tokens don't appear in English queries, so this is safe.
+_NOISE = {
+    # romanised Tamil
+    "ooda", "oda", "pathi", "paathi", "patri", "kurichu", "kuricha", "sollu", "sollunga",
+    "solluga", "enna", "yenna", "enaku", "enakku", "unaku", "avanga", "avaru", "avaloda",
+    "avanoda", "ungaloda", "konjam", "romba", "irukku", "iruka", "epdi", "eppadi", "naan",
+    "neenga", "vanakkam", "nandri", "seri", "appuram", "apram",
+    # romanised Hindi
+    "baare", "bare", "mein", "batao", "bataiye", "bataye", "kya", "hai", "mujhe", "unke",
+    "unki", "uske", "uski", "aap", "kuch", "thoda", "ke", "ki", "ka", "se", "par", "liye",
+    "wale", "wali", "hain", "kaise", "kaun", "kahan",
+    # her name, in its usual spellings: every chunk is about her already
+    "anchana", "anjana", "anchna", "anjna", "anchu", "anju", "prabakaran", "prabhakaran",
+    # English filler
+    "tell", "me", "about", "her", "his", "she", "the", "a", "an", "of", "please", "can",
+    "you", "what", "whats", "is", "are", "and", "to", "do", "does", "did", "give",
+}
+
+
+def clean_query(q: str) -> str:
+    """Keep the words that carry meaning for an English index."""
+    kept = [w for w in re.findall(r"[A-Za-z0-9+#.]+", q) if w.lower() not in _NOISE]
+    out = " ".join(kept)
+    return out if len(out) >= 3 else ""
+
+
 def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str],
              mint=mint_token) -> dict:
     """Adds the /voice/* routes to the FastAPI app. Returns the live objects (for tests)."""
@@ -414,7 +456,11 @@ def register(app, search_fn: Callable[[str], str], contact_fn: Callable[[], str]
         query = (req.query or "").strip()[:300]
         if not query:
             return {"result": "No query given."}
-        return {"result": search_fn(query)}
+        cleaned = clean_query(query)
+        result = search_fn(cleaned) if cleaned else ""
+        if not result or result.startswith("No relevant"):
+            result = search_fn(query)                  # fall back to their own words
+        return {"result": result}
 
     @app.get("/voice/contact")
     def voice_contact():
