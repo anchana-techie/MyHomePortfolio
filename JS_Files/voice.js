@@ -442,11 +442,38 @@
   var wake = null, wakeWanted = false, wakeFails = 0, wakeOff = false;
   var wakeLastHeard = 0, wakeWatch = 0, wakeSaid = '', wakeEcho = 0;
   try { wakeOff = localStorage.getItem('gwen-wake') === 'off'; } catch (e) {}
-  // Chrome rarely hears "Gwen" cleanly, so near-misses count. A bare "when" or
-  // "glen" only counts when a greeting comes first, or it would fire on anything.
-  var WAKE_NAME = /\b(gwen|gwenn|gwyn|gwynn|gween|gwin|guin|gven|gwendolyn)\b/i;
-  var WAKE_NEAR = /\b(hey|hi|hello|ok|okay|hay|a)\s*,?\s*(gwen|gwyn|gween|gwin|guin|gven|when|wen|glen|quinn|gwaine|gren|grin)\b/i;
-  function heard(t) { return WAKE_NAME.test(t) || WAKE_NEAR.test(t); }
+  // Chrome mangles the name badly - "hagwan", "hey when", "gwyn", "haguan" - so
+  // this matches by shape rather than spelling: the letters g-w-vowel-n running
+  // together anywhere, or a greeting followed by a word one letter away from
+  // "gwen". The "n" guard keeps "penguin" and "language" out.
+  var WAKE_SHAPE = /(^|[^n])g[uw]{1,2}[aeiouy]n/i;
+  var WAKE_GREET = /\b(hey|hi|hello|ok|okay|hay|a|ah|yo)\b/i;
+  function near(a, b) {                       // one edit apart at most
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, diff = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++diff > 1) return false;
+      if (a.length > b.length) i++;
+      else if (a.length < b.length) j++;
+      else { i++; j++; }
+    }
+    return diff + (a.length - i) + (b.length - j) <= 1;
+  }
+  // things Chrome reports that are two edits away, allowed only after a greeting
+  var WAKE_AFTER = /\b(when|wen|glen|gwyn|queen|quinn|gwaine|gran|grin|guinn|kwan)\b/i;
+  function isWake(t) {
+    var low = String(t).toLowerCase();
+    if (WAKE_SHAPE.test(low.replace(/[^a-z]/g, ''))) return true;
+    if (!WAKE_GREET.test(low)) return false;
+    if (WAKE_AFTER.test(low)) return true;
+    var words = low.replace(/[^a-z\s]/g, ' ').split(/\s+/);
+    for (var i = 0; i < words.length; i++) {
+      if (words[i].length >= 3 && near(words[i], 'gwen')) return true;
+    }
+    return false;
+  }
   var WAKE_READY = 'Say \u201cHey Gwen\u201d to start \u2014 your mic stays on while you\u2019re on this page.';
   function wakeHint(on, msg) {
     wakeSaid = on ? (msg || WAKE_READY) : '';
@@ -475,7 +502,7 @@
         }
 
         if (window.console && console.debug) console.debug('[Gwen] heard:', t);
-        if (heard(t)) { stopWake(); start(); return; }
+        if (isWake(t)) { wakeHint(true, 'Heard you \u2014 starting\u2026'); stopWake(); start(); return; }
       }
     };
     r.onerror = function (ev) {
@@ -662,5 +689,6 @@
   armWake();
 
   window.talkVoice = { start: start, stop: stop, state: function () { return state; } };
-  window.__detect = detect;   // used by the tests
+  window.__detect = detect;
+  window.__isWake = isWake;   // used by the tests
 })();
