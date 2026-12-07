@@ -1,10 +1,15 @@
 {
-  "_comment": "Cards Gwen shows while she talks. 'match' is a list of lower-case words or phrases to look for in what she says; the first card whose words all appear wins. Edit freely — titles and links are yours.",
+  "_comment": "Cards Gwen shows while she talks. 'match' is a list of words that must all appear; 'also' is a list of phrases where any one is enough; what the visitor asked counts double. Only the best-scoring card for the current question is shown. Add 'doc' to open a file in a pop-up instead of jumping to a page — .pdf, .jpg or .png.",
   "cards": [
     {
       "id": "ssrs",
-      "match": ["ssrs"],
-      "also": ["databricks migration", "report migration"],
+      "match": [
+        "ssrs"
+      ],
+      "also": [
+        "databricks migration",
+        "report migration"
+      ],
       "eyebrow": "Experience",
       "title": "SSRS to Databricks migration",
       "text": "Hundreds of legacy SSRS reports moved onto Databricks, with the models and dashboards rebuilt around them.",
@@ -12,17 +17,29 @@
     },
     {
       "id": "hackathon",
-      "match": ["hackathon"],
-      "also": ["nasscom", "knowledge copilot", "core i7"],
+      "match": [
+        "hackathon"
+      ],
+      "also": [
+        "nasscom",
+        "knowledge copilot",
+        "core i7"
+      ],
       "eyebrow": "Achievement",
       "title": "Nasscom Agentic AI Hackathon — third place",
       "text": "Team Core I7 built a secure Enterprise Knowledge Copilot on a nine-stage, access-aware RAG pipeline.",
-      "link": "#achievements"
+      "link": "#achievements",
+      "doc": "Achievements/nasscom-agentic-ai-2026/certificate.jpg"
     },
     {
       "id": "powerbi",
-      "match": ["power bi"],
-      "also": ["dashboard", "dax"],
+      "match": [
+        "power bi"
+      ],
+      "also": [
+        "dashboard",
+        "dax"
+      ],
       "eyebrow": "Experience",
       "title": "Power BI dashboards",
       "text": "Portfolio at Risk, Agent Productivity, Claims and Insurance dashboards, with the DAX models behind them.",
@@ -30,17 +47,48 @@
     },
     {
       "id": "databricks-cert",
-      "match": ["certified", "databricks"],
-      "also": ["certification", "data engineer associate"],
+      "match": [
+        "certified",
+        "databricks"
+      ],
+      "also": [
+        "certification",
+        "data engineer associate"
+      ],
       "eyebrow": "Certification",
       "title": "Databricks Certified Data Engineer Associate",
       "text": "The certification behind the migration and pipeline work.",
       "link": "#education"
     },
     {
+      "id": "education",
+      "match": [
+        "education"
+      ],
+      "also": [
+        "degree",
+        "college",
+        "b.e.",
+        "bachelor",
+        "cgpa",
+        "engineering college",
+        "meenakshi"
+      ],
+      "eyebrow": "Education",
+      "title": "B.E. Computer Science — First Class with Distinction",
+      "text": "Meenakshi Sundararajan Engineering College, CGPA 8.84, plus five course certifications.",
+      "link": "#education"
+    },
+    {
       "id": "personal",
-      "match": ["game hub"],
-      "also": ["life tracker", "personal project", "side project"],
+      "match": [
+        "game hub"
+      ],
+      "also": [
+        "life tracker",
+        "personal project",
+        "side project"
+      ],
       "eyebrow": "Personal projects",
       "title": "Game Hub and Life Tracker",
       "text": "A multiplayer party-games web app, and a tracker built over a Google Sheet.",
@@ -48,8 +96,14 @@
     },
     {
       "id": "csr",
-      "match": ["csr"],
-      "also": ["tree plantation", "volunteer", "breakfast drive"],
+      "match": [
+        "csr"
+      ],
+      "also": [
+        "tree plantation",
+        "volunteer",
+        "breakfast drive"
+      ],
       "eyebrow": "Beyond work",
       "title": "CSR work",
       "text": "Tree plantation drives, breakfast drives and education kits.",
@@ -57,17 +111,31 @@
     },
     {
       "id": "resume",
-      "match": ["resume"],
-      "also": ["cv", "curriculum vitae"],
+      "match": [
+        "resume"
+      ],
+      "also": [
+        "cv",
+        "curriculum vitae"
+      ],
       "eyebrow": "Resume",
-      "title": "Download her resume",
-      "text": "The full history, in one page.",
-      "link": "#resume"
+      "title": "Her resume",
+      "text": "The full history, in one page — opens here.",
+      "link": "#resume",
+      "doc": "Documents/Anchana_Prabakaran_Resume.pdf"
     },
     {
       "id": "skills",
-      "match": ["skills"],
-      "also": ["python", "sql", "dbt", "azure devops", "etl"],
+      "match": [
+        "skills"
+      ],
+      "also": [
+        "python",
+        "sql",
+        "dbt",
+        "azure devops",
+        "etl"
+      ],
       "eyebrow": "Skills",
       "title": "Skills and tools",
       "text": "Power BI, Azure Databricks, DBT, ETL pipelines, Python, SQL and CI/CD on Azure DevOps.",

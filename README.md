@@ -181,7 +181,7 @@ It currently listens for the pretrained phrase **"Hey Mycroft"**. To change it t
 
 **Tuning and testing it:** add `?wake=debug` to the page URL and the line under the orb shows the live score. Say the phrase twenty times and count how many fire (misses), then leave it running through ten minutes of ordinary talk and count any that fire on their own (false triggers). Raise the threshold if it fires by itself, lower it if it misses. 0.5 is a sensible start.
 
-**Cards:** while Gwen talks, anything she mentions that has a page of its own appears as a card in the transcript. The list lives in `JSON_Files/voice-cards.json` — each card has `match` (all words must appear) or `also` (any phrase), plus a title, a line of text and a link. Add to it freely; nothing else needs changing.
+**Cards:** the left column shows one card for the question being asked — whatever Gwen mentions that has a page or a document of its own. The list lives in `JSON_Files/voice-cards.json`: `match` (every word must appear) or `also` (any one phrase), with what the visitor asked counting double, and the best-scoring card wins. Add `doc` with a path to a `.pdf`, `.jpg` or `.png` and the card opens it in a pop-up instead of jumping to a page — the resume and the hackathon certificate do that.
 
 **Interview mode:** a toggle under the orb. Gwen opens by asking what role the visitor is hiring for, then leads with the work that fits it, names the closest projects, and says plainly where Anchana has less experience.
 

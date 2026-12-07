@@ -28,7 +28,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
-    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), cards: $('talkCards'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
+    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), cards: $('talkCards'),
+    doc: $('talkDoc'), docBody: $('talkDocBody'), docName: $('talkDocName'), docOpen: $('talkDocOpen'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
@@ -256,29 +257,48 @@
   fetch('JSON_Files/voice-cards.json?v=20261207').then(function (r) { return r.json(); })
     .then(function (j) { CARDS = (j && j.cards) || []; }).catch(function () {});
 
-  function cardFor(text) {
-    var t = ' ' + text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ') + ' ';
-    for (var i = 0; i < CARDS.length; i++) {
-      var c = CARDS[i];
-      if (cardsShown[c.id]) continue;
-      var all = (c.match || []).length > 0 &&
-        (c.match || []).every(function (w) { return t.indexOf(w.toLowerCase()) >= 0; });
-      var any = (c.also || []).some(function (w) { return t.indexOf(w.toLowerCase()) >= 0; });
-      if (all || any) return c;
+  // Score every card and take the best, rather than the first that matches at
+  // all: a lookup about personal projects also mentions dashboards, and the
+  // first-match rule gave the wrong card. What the visitor asked counts double.
+  function cardScore(c, said, asked) {
+    var best = 0;
+    function hit(where, weight) {
+      (c.match || []).forEach(function (w) {
+        if (where.indexOf(w.toLowerCase()) >= 0) best = Math.max(best, (3 + w.length / 8) * weight);
+      });
+      (c.also || []).forEach(function (w) {
+        if (where.indexOf(w.toLowerCase()) >= 0) best = Math.max(best, (2 + w.length / 8) * weight);
+      });
     }
-    return null;
+    hit(said, 1); hit(asked, 2);
+    return best;
+  }
+  function clean(t) { return ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ') + ' '; }
+  function cardFor(said, asked) {
+    var a = clean(said), b = clean(asked), best = null, bestScore = 0;
+    for (var i = 0; i < CARDS.length; i++) {
+      if (cardsShown[CARDS[i].id]) continue;
+      var sc = cardScore(CARDS[i], a, b);
+      if (sc > bestScore) { bestScore = sc; best = CARDS[i]; }
+    }
+    return bestScore > 0 ? best : null;
   }
   function showCard(c) {
     if (!c || cardsShown[c.id]) return;
     cardsShown[c.id] = true;
+    if (els.cards) els.cards.innerHTML = '';       // one question, one card
     var a = document.createElement('a');
     a.className = 'talk-card';
-    a.href = c.link || '#talk';
+    a.href = c.doc || c.link || '#talk';
+    if (c.doc) {
+      a.addEventListener('click', function (ev) { ev.preventDefault(); openDoc(c); });
+    }
     a.innerHTML = '';
     var eb = document.createElement('span'); eb.className = 'talk-card-eyebrow'; eb.textContent = c.eyebrow || '';
     var ti = document.createElement('strong'); ti.className = 'talk-card-title'; ti.textContent = c.title || '';
     var tx = document.createElement('span'); tx.className = 'talk-card-text'; tx.textContent = c.text || '';
-    var go = document.createElement('span'); go.className = 'talk-card-go'; go.textContent = 'Open \u2192';
+    var go = document.createElement('span'); go.className = 'talk-card-go';
+    go.textContent = c.doc ? 'View \u2192' : 'Open \u2192';
     a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
     var host = els.cards || els.log;
     host.appendChild(a);
@@ -286,12 +306,35 @@
     else host.scrollTop = host.scrollHeight;
   }
 
+  // A certificate or the resume opens here rather than taking them off the page.
+  function openDoc(c) {
+    var box = els.docBody;
+    if (!box) { window.open(c.doc, '_blank', 'noopener'); return; }
+    box.innerHTML = '';
+    var pdf = /\.pdf($|\?)/i.test(c.doc);
+    var node;
+    if (pdf) { node = document.createElement('iframe'); node.src = c.doc + '#view=FitH'; node.title = c.title || 'Document'; }
+    else { node = document.createElement('img'); node.src = c.doc; node.alt = c.title || 'Document'; }
+    box.appendChild(node);
+    els.docName.textContent = c.title || '';
+    els.docOpen.href = c.doc;
+    els.doc.hidden = false;
+    document.addEventListener('keydown', escDoc);
+  }
+  function closeDoc() {
+    if (!els.doc) return;
+    els.doc.hidden = true; els.docBody.innerHTML = '';
+    document.removeEventListener('keydown', escDoc);
+  }
+  function escDoc(e) { if (e.key === 'Escape') closeDoc(); }
+
   /* ------------------------------------------------- which language is this?
      Gemini's own guess is unreliable for Indian-accented speech (it hears Hindi
      where Tamil was spoken), so the visitor's transcript decides instead: the
      script is proof, and for Latin text a short word list separates romanised
      Tamil and French from English. */
   var TANGLISH = /\b(naan|nee|neenga|avanga|avaru|avalo|enakku|unakku|ungaluku|irukku|irukkum|iruku|illa|illai|enna|yenna|epdi|eppadi|epadi|romba|konjam|venum|vendam|theriyuma|theriyum|sollu|sollunga|panni|pannunga|pathi|paathi|kekkanum|seri|vanakkam|nandri|aama|ama|appuram|apram|ippo|anga|inga|ennoda|avanoda|avaloda|ungaloda|da|la|ya)\b/i;
+  var HINGLISH = /\b(ke|ki|ka)\s+(bare|baare)\s+mein\b|\b(batao|bataiye|bataye|kya|kaise|kaun|kahan|mujhe|aapko|unke|unki|uske|uski|hain|nahi|accha|theek|bahut|thoda|kitna|kyun)\b/i;
   var FRENCH = /\b(bonjour|salut|merci|oui|non|parle|parlez|pouvez|peux|quoi|quelle|quel|comment|pourquoi|est-ce|s'il|vous|elle|je|tu|nous|avec|dans|pour|ses|son|sa|une|des|les|c'est|qu'est)\b/i;
   function detect(text) {
     if (!text) return '';
@@ -301,6 +344,7 @@
     var words = text.trim().split(/\s+/);
     if (words.length < 2 && text.trim().length < 7) return '';   // too little to judge
     if (TANGLISH.test(text)) return 'ta';
+    if (HINGLISH.test(text)) return 'hi';
     if (FRENCH.test(text) || /[\u00e0\u00e2\u00e7\u00e8\u00e9\u00ea\u00ee\u00f4\u00f9\u00fb]/.test(text)) return 'fr';
     return 'en';
   }
@@ -326,13 +370,16 @@
     if (sc) {
       markReady();
       if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
-      if (sc.inputTranscription && sc.inputTranscription.text) { addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); maybeBye(sc.inputTranscription.text); }
+      if (sc.inputTranscription && sc.inputTranscription.text) {
+        if (!heard) { cardsShown = {}; }         // a new question: start the panel over
+        addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); maybeBye(sc.inputTranscription.text);
+      }
       if (sc.outputTranscription && sc.outputTranscription.text) { addText('bot', sc.outputTranscription.text); botSaid += ' ' + sc.outputTranscription.text; }
       var parts = sc.modelTurn && sc.modelTurn.parts;
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
       if (sc.turnComplete) {
         dedupe();
-        if (botSaid.trim()) { showCard(cardFor(botSaid)); logTurn(heard, botSaid); }
+        if (botSaid.trim()) { showCard(cardFor(botSaid, heard)); logTurn(heard, botSaid); }
         botSaid = ''; turnText = ''; heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
@@ -372,7 +419,7 @@
     job.then(function (j) {
       var text = j.result || 'No relevant information found.';
       if (call.name === 'get_contact_info') showContact(text);
-      else showCard(cardFor(String(args.query || '') + ' ' + text));
+      else showCard(cardFor(text, String(args.query || '') + ' ' + heard));
       return text;
     }).catch(function () { return 'The lookup failed. Suggest emailing anchana.techie@gmail.com.'; })
       .then(function (text) {
@@ -514,6 +561,11 @@
     if (els.wake) els.wake.hidden = !(window.WakeWord && window.WakeWord.available());
     if (wakeOff) { wakeHint(false); return; }
     startWake();
+  }
+
+  if (els.doc) {
+    els.doc.addEventListener('click', function (e) { if (e.target === els.doc) closeDoc(); });
+    var dc = $('talkDocClose'); if (dc) dc.addEventListener('click', closeDoc);
   }
 
   if (els.interview) {
