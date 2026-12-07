@@ -39,6 +39,8 @@
 }
 .talk-wake[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), .55); color: var(--gold); }
 .talk-wake[hidden] { display: none; }
+.talk-wake:hover { border-color: rgba(var(--accent-rgb), .5); color: var(--text-soft); }
+.talk-teach { border-style: dashed; }
 .talk-modes { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
 .talk-mode {
   font: inherit; font-size: .74rem; padding: .3rem .8rem; border-radius: 999px; cursor: pointer;

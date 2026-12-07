@@ -11,10 +11,22 @@
    A score over the threshold means it heard the phrase. No audio, no
    transcript and no score ever leaves the machine.
 
-   Swapping the phrase is one line: point `model` at another .onnx file.
+   There are two ways to listen for a phrase:
 
-   WakeWord.start({ model, threshold, onWake, onScore, onError }) -> Promise
-   WakeWord.stop(), WakeWord.running(), WakeWord.available()                */
+     * a trained .onnx wake model, which works for anyone's voice. Point
+       `model` at the file; `models` takes a list and the first that loads
+       wins, so dropping hey_gwen.onnx in beside it is enough to switch.
+
+     * a voice the visitor teaches it here and now, with no training and no
+       download: WakeWord.enroll() records the phrase three times, keeps the
+       embeddings of each as a template, and afterwards scores what it hears
+       against them. It is tuned to that voice, so it is the quicker road to a
+       phrase no trained model exists for. Templates stay in localStorage.
+
+   WakeWord.start({ model, models, threshold, onWake, onScore, onError })
+   WakeWord.stop(), WakeWord.running(), WakeWord.available()
+   WakeWord.enroll({ takes, onPrompt, onLevel }) -> Promise<{takes, threshold}>
+   WakeWord.taught(), WakeWord.forget(), WakeWord.mode()                    */
 (function () {
   'use strict';
 
@@ -27,6 +39,11 @@
   var ctx = null, stream = null, node = null, src = null;
   var raw = null, rawLen = 0, melBuf = null, melLen = 0, embBuf = null, embLen = 0;
   var busy = false, on = false, cooldownUntil = 0, cfg = {};
+  var mode = 'model';            // 'model' = a trained .onnx, 'voice' = taught here
+  var hot = 0;                   // frames in a row over the threshold
+  var recent = [], capture = null, levelCb = null;
+  var TEMPLATE_KEY = 'gwen-wake-voice';
+  var TPL_WINDOW = 10;           // embeddings held side by side when matching
 
   var CHUNK = 1280;          // 80 ms at 16 kHz
   var CONTEXT = 480;         // the melspectrogram needs a little history
@@ -59,7 +76,7 @@
   ].join('\n');
 
   function reset() {
-    raw = new Float32Array(RAW_KEEP); rawLen = 0;
+    raw = new Float32Array(RAW_KEEP); rawLen = 0; recent = []; hot = 0;
     melBuf = new Float32Array(MEL_KEEP * MEL_BINS); melLen = 0;
     embBuf = new Float32Array(EMB_KEEP * EMB_SIZE); embLen = 0;
   }
@@ -74,6 +91,61 @@
     return used + n;
   }
 
+
+  /* ------------------------------------------------- a voice taught here
+     Each 80 ms of audio becomes one 96-number embedding. Ten of them side by
+     side describe roughly a second and a half of sound, which is a phrase.
+     Normalise that and two recordings of the same phrase by the same voice
+     point in nearly the same direction, so the cosine between them is the
+     score. The threshold comes from how closely the visitor's own three
+     takes agree, rather than a number picked in advance.                  */
+  var templates = null, tplThreshold = 0.78;
+
+  function unit(v) {
+    var n = 0, i;
+    for (i = 0; i < v.length; i++) n += v[i] * v[i];
+    n = Math.sqrt(n) || 1;
+    for (i = 0; i < v.length; i++) v[i] /= n;
+    return v;
+  }
+  // one vector for a run of embeddings: each normalised on its own first, so
+  // how loudly it was said matters less than how it was said
+  function vecOf(list, from) {
+    var out = new Float32Array(TPL_WINDOW * EMB_SIZE), i;
+    for (i = 0; i < TPL_WINDOW; i++) out.set(unit(Float32Array.from(list[from + i].e)), i * EMB_SIZE);
+    return unit(out);
+  }
+  function cos(a, b) { var d = 0; for (var i = 0; i < a.length; i++) d += a[i] * b[i]; return d; }
+
+  function loadTemplates() {
+    if (templates) return templates;
+    try {
+      var raw = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || 'null');
+      if (raw && raw.v === 1 && raw.w === TPL_WINDOW && raw.t && raw.t.length) {
+        templates = raw.t.map(function (a) { return Float32Array.from(a); });
+        tplThreshold = raw.thr || tplThreshold;
+      }
+    } catch (e) {}
+    return templates;
+  }
+  function taught() { return !!loadTemplates(); }
+  function forget() {
+    templates = null;
+    try { localStorage.removeItem(TEMPLATE_KEY); } catch (e) {}
+  }
+  // the loudest run of embeddings in a take is the phrase itself, with the
+  // quiet either side left out
+  function bestRun(list) {
+    if (list.length < TPL_WINDOW) return -1;
+    var best = -1, bestSum = -1;
+    for (var i = 0; i + TPL_WINDOW <= list.length; i++) {
+      var sum = 0;
+      for (var j = 0; j < TPL_WINDOW; j++) sum += list[i + j].rms;
+      if (sum > bestSum) { bestSum = sum; best = i; }
+    }
+    return best;
+  }
+
   async function loadModels(model) {
     if (!ort) {
       ort = await import(/* webpackIgnore: true */ ORT_URL);
@@ -84,10 +156,17 @@
     var opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
     if (!mel) mel = await ort.InferenceSession.create(BASE + 'melspectrogram.onnx', opts);
     if (!emb) emb = await ort.InferenceSession.create(BASE + 'embedding_model.onnx', opts);
-    if (!det || loadedModel !== model) {
-      det = await ort.InferenceSession.create(BASE + model, opts);
-      loadedModel = model;
+    if (!model) return '';                       // a taught voice needs no wake model
+    var want = [].concat(model);
+    if (det && want.indexOf(loadedModel) >= 0) return loadedModel;
+    for (var i = 0; i < want.length; i++) {
+      try {
+        det = await ort.InferenceSession.create(BASE + want[i], opts);
+        loadedModel = want[i];
+        return loadedModel;
+      } catch (e) { if (i === want.length - 1) throw e; }
     }
+    return '';
   }
 
   async function onAudio(frame) {
@@ -100,6 +179,11 @@
         raw.copyWithin(0, drop, rawLen); rawLen -= drop;
       }
       raw.set(frame, rawLen); rawLen += frame.length;
+
+      var rms = 0;
+      for (var r = 0; r < frame.length; r++) rms += frame[r] * frame[r];
+      rms = Math.sqrt(rms / frame.length);
+      if (levelCb) levelCb(rms);
 
       var slice = raw.subarray(0, rawLen);
       var m = await mel.run({ [mel.inputNames[0]]: new ort.Tensor('float32', slice, [1, slice.length]) });
@@ -114,17 +198,32 @@
       var win = melBuf.subarray((melLen - MEL_WINDOW) * MEL_BINS, melLen * MEL_BINS);
       var e = await emb.run({ [emb.inputNames[0]]: new ort.Tensor('float32', win, [1, MEL_WINDOW, MEL_BINS, 1]) });
       var eOut = e[emb.outputNames[0]];
-      embLen = push(embBuf, embLen, EMB_KEEP, new Float32Array(eOut.data), EMB_SIZE);
-      if (embLen < EMB_WINDOW) { busy = false; return; }
+      var vec = new Float32Array(eOut.data);
+      embLen = push(embBuf, embLen, EMB_KEEP, vec, EMB_SIZE);
 
-      // 3. the last 16 embeddings give a score
-      var feats = embBuf.subarray((embLen - EMB_WINDOW) * EMB_SIZE, embLen * EMB_SIZE);
-      var d = await det.run({ [det.inputNames[0]]: new ort.Tensor('float32', feats, [1, EMB_WINDOW, EMB_SIZE]) });
-      var score = d[det.outputNames[0]].data[0];
+      recent.push({ e: vec, rms: rms });
+      if (recent.length > EMB_KEEP) recent.shift();
+      if (capture) { capture.push({ e: vec, rms: rms }); busy = false; return; }
+      if (mode === 'enroll') { busy = false; return; }
+
+      // 3. a score, either from the wake model or from the taught voice
+      var score = 0;
+      if (mode === 'voice') {
+        if (recent.length < TPL_WINDOW) { busy = false; return; }
+        var now = vecOf(recent, recent.length - TPL_WINDOW);
+        for (var t = 0; t < templates.length; t++) score = Math.max(score, cos(now, templates[t]));
+      } else {
+        if (embLen < EMB_WINDOW) { busy = false; return; }
+        var feats = embBuf.subarray((embLen - EMB_WINDOW) * EMB_SIZE, embLen * EMB_SIZE);
+        var d = await det.run({ [det.inputNames[0]]: new ort.Tensor('float32', feats, [1, EMB_WINDOW, EMB_SIZE]) });
+        score = d[det.outputNames[0]].data[0];
+      }
       if (cfg.onScore) cfg.onScore(score);
-      if (score >= cfg.threshold && Date.now() > cooldownUntil) {
+      hot = score >= cfg.threshold ? hot + 1 : 0;
+      if (hot >= (mode === 'voice' ? 2 : 1) && Date.now() > cooldownUntil) {
+        hot = 0;
         cooldownUntil = Date.now() + (cfg.cooldownMs || 3000);
-        melLen = 0; embLen = 0; rawLen = 0;      // don't fire twice on one phrase
+        melLen = 0; embLen = 0; rawLen = 0; recent = [];   // don't fire twice on one phrase
         if (cfg.onWake) cfg.onWake(score);
       }
     } catch (err) {
@@ -133,14 +232,13 @@
     busy = false;
   }
 
-  async function start(options) {
-    if (on) return true;
-    cfg = options || {};
-    cfg.threshold = typeof cfg.threshold === 'number' ? cfg.threshold : 0.5;
-    var model = cfg.model || 'hey_mycroft_v0.1.onnx';
-    if (!available()) throw new Error('unsupported');
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function waitFor(test, ms) {
+    var until = Date.now() + ms;
+    while (!test()) { if (Date.now() > until) throw new Error('timeout'); await sleep(80); }
+  }
 
-    await loadModels(model);
+  async function openMic() {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     });
@@ -154,12 +252,82 @@
     node.port.onmessage = function (ev) { onAudio(ev.data); };
     src.connect(node);                            // not connected to the speakers
     await ctx.resume();
+  }
+
+  async function start(options) {
+    if (on) return mode;
+    cfg = options || {};
+    if (!available()) throw new Error('unsupported');
+
+    // A model trained on the phrase itself is better than a taught voice,
+    // because it works for everyone: if the first one in the list loads, use
+    // it. Otherwise a voice taught here beats a model for the wrong phrase.
+    var want = [].concat(cfg.models || cfg.model || 'hey_mycroft_v0.1.onnx');
+    var loaded = '';
+    try { loaded = await loadModels(want); } catch (e) { loaded = ''; }
+    mode = (loaded && loaded === want[0]) || !loadTemplates() ? 'model' : 'voice';
+    if (mode === 'model' && !loaded) throw new Error('no wake model');
+    cfg.threshold = typeof cfg.threshold === 'number' ? cfg.threshold
+      : (mode === 'voice' ? tplThreshold : 0.5);
+    cfg.loaded = loaded;
+
+    await openMic();
     reset(); on = true;
-    return true;
+    return mode;
+  }
+
+  /* Three recordings of the phrase, in the visitor's own voice. Nothing is
+     uploaded: what is kept is the embeddings, which cannot be played back. */
+  async function enroll(opts) {
+    opts = opts || {};
+    var takes = opts.takes || 3, say = opts.onPrompt || function () {};
+    if (!available()) throw new Error('unsupported');
+    stop();
+    await loadModels(null);
+    await openMic();
+    reset(); on = true; mode = 'enroll'; cfg = {}; capture = null;
+    levelCb = opts.onLevel || null;
+    try {
+      say('warming', 0, takes);
+      await waitFor(function () { return recent.length >= TPL_WINDOW; }, 12000);
+      var vecs = [], tries = 0;
+      while (vecs.length < takes) {
+        if (++tries > takes + 3) throw new Error('quiet');
+        say('ready', vecs.length + 1, takes);
+        await sleep(650);
+        capture = [];
+        say('listening', vecs.length + 1, takes);
+        await sleep(2000);
+        var got = capture || []; capture = null;
+        var peak = 0;
+        got.forEach(function (g) { if (g.rms > peak) peak = g.rms; });
+        var at = bestRun(got);
+        if (at < 0 || peak < 0.012) { say('again', vecs.length + 1, takes); await sleep(900); continue; }
+        vecs.push(vecOf(got, at));
+        say('got', vecs.length, takes);
+        await sleep(500);
+      }
+      // how closely the takes agree sets the bar for everything heard later
+      var worst = 1;
+      for (var a = 0; a < vecs.length; a++)
+        for (var b = a + 1; b < vecs.length; b++) worst = Math.min(worst, cos(vecs[a], vecs[b]));
+      if (worst < 0.45) throw new Error('inconsistent');
+      var thr = Math.max(0.55, Math.min(0.92, worst - 0.05));
+      templates = vecs; tplThreshold = thr;
+      try {
+        localStorage.setItem(TEMPLATE_KEY, JSON.stringify({
+          v: 1, w: TPL_WINDOW, thr: thr,
+          t: vecs.map(function (v) { return Array.prototype.slice.call(v); })
+        }));
+      } catch (e) {}
+      return { takes: vecs.length, threshold: thr, agreement: worst };
+    } finally {
+      levelCb = null; capture = null; stop();
+    }
   }
 
   function stop() {
-    on = false; busy = false;
+    on = false; busy = false; mode = 'model'; capture = null;
     if (node) { try { node.port.onmessage = null; node.disconnect(); } catch (e) {} node = null; }
     if (src) { try { src.disconnect(); } catch (e) {} src = null; }
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
@@ -168,5 +336,11 @@
   }
 
   reset();
-  window.WakeWord = { start: start, stop: stop, available: available, running: function () { return on; } };
+  window.WakeWord = {
+    start: start, stop: stop, enroll: enroll, available: available,
+    running: function () { return on; },
+    taught: taught, forget: forget,
+    mode: function () { return mode; },
+    loaded: function () { return loadedModel; }
+  };
 })();

@@ -28,7 +28,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
-    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), cards: $('talkCards'),
+    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), teach: $('talkTeach'), cards: $('talkCards'),
     doc: $('talkDoc'), docBody: $('talkDocBody'), docName: $('talkDocName'), docOpen: $('talkDocOpen'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
@@ -49,7 +49,7 @@
 
   /* ---------------------------------------------------------------- UI */
   var STATUS = {
-    idle: 'Tap the fire, or say \u201cHey Gwen\u201d',
+    idle: 'Tap the fire to talk',
     connecting: 'Connecting…',
     listening: 'Listening…',
     thinking: 'Thinking…',
@@ -59,6 +59,9 @@
   };
   function setState(s, msg) {
     state = s;
+    // the phrase is only promised while the wake word is actually listening
+    STATUS.idle = (!wakeOff && window.WakeWord && window.WakeWord.running())
+      ? 'Tap the fire, or say \u201c' + WAKE_PHRASE + '\u201d' : 'Tap the fire to talk';
     root.setAttribute('data-state', s);
     if (window.TalkPhoenix) window.TalkPhoenix.setState(s === 'error' ? 'ended' : s);
     var base = msg || STATUS[s] || '';
@@ -258,8 +261,8 @@
      As Gwen talks, anything she mentions that has a page of its own appears
      as a card in the transcript, so a visitor can click through instead of
      only hearing about it. The list lives in JSON_Files/voice-cards.json. */
-  var CARDS = [], cardsShown = {};
-  fetch('JSON_Files/voice-cards.json?v=20261207c').then(function (r) { return r.json(); })
+  var CARDS = [], lastQuery = '', question = '', curCard = null, curScore = 0;
+  fetch('JSON_Files/voice-cards.json', { cache: 'no-cache' }).then(function (r) { return r.json(); })
     .then(function (j) { CARDS = (j && j.cards) || []; }).catch(function () {});
 
   // Score every card and take the best, rather than the first that matches at
@@ -282,28 +285,31 @@
   function cardFor(said, asked) {
     var a = clean(said), b = clean(asked), best = null, bestScore = 0;
     for (var i = 0; i < CARDS.length; i++) {
-      if (cardsShown[CARDS[i].id]) continue;
       var sc = cardScore(CARDS[i], a, b);
       if (sc > bestScore) { bestScore = sc; best = CARDS[i]; }
     }
-    return bestScore > 0 ? best : null;
+    return bestScore > 0 ? { card: best, score: bestScore } : null;
   }
-  function showCard(c) {
-    if (!c || cardsShown[c.id]) return;
-    cardsShown[c.id] = true;
+  function showCard(found) {
+    if (!found) return;
+    var c = found.card;
+    if (curCard && (found.score <= curScore || curCard.id === c.id)) return;
+    curCard = c; curScore = found.score;
     if (els.cards) els.cards.innerHTML = '';       // one question, one card
+    var pop = !!(c.doc || c.gallery);
     var a = document.createElement('a');
     a.className = 'talk-card';
-    a.href = c.doc || c.link || '#talk';
-    if (c.doc || c.gallery) {
-      a.addEventListener('click', function (ev) { ev.preventDefault(); openDoc(c); });
-    }
+    // A card that opens here points at the Talk page, not at a section: if the
+    // click handler ever fails to run, the visitor stays where they are instead
+    // of being thrown onto another page mid-conversation.
+    a.href = pop ? '#talk' : (c.link || '#talk');
+    if (pop) { a.setAttribute('data-pop', '1'); a.__card = c; }
     a.innerHTML = '';
     var eb = document.createElement('span'); eb.className = 'talk-card-eyebrow'; eb.textContent = c.eyebrow || '';
     var ti = document.createElement('strong'); ti.className = 'talk-card-title'; ti.textContent = c.title || '';
     var tx = document.createElement('span'); tx.className = 'talk-card-text'; tx.textContent = c.text || '';
     var go = document.createElement('span'); go.className = 'talk-card-go';
-    go.textContent = (c.doc || c.gallery) ? 'View \u2192' : 'Open \u2192';
+    go.textContent = pop ? 'View \u2192' : 'Open \u2192';
     a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
     var host = els.cards || els.log;
     host.appendChild(a);
@@ -314,7 +320,7 @@
   // A certificate or the resume opens here rather than taking them off the page.
   function openDoc(c) {
     var box = els.docBody;
-    if (!box) { window.open(c.doc || c.link, '_blank', 'noopener'); return; }
+    if (!box) { if (c.doc) window.open(c.doc, '_blank', 'noopener'); return; }
     box.innerHTML = '';
     els.docName.textContent = c.title || '';
     els.doc.hidden = false;
@@ -331,7 +337,7 @@
     els.docOpen.href = c.link || '#talk'; els.docOpen.hidden = false;
     var wait = document.createElement('p'); wait.className = 'talk-doc-wait'; wait.textContent = 'Loading photos\u2026';
     box.appendChild(wait);
-    fetch(c.gallery).then(function (r) { return r.text(); }).then(function (raw) {
+    fetch(c.gallery, { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (raw) {
       var shots = (raw.match(/"[^"]+\.(?:jpg|jpeg|png|webp)"/gi) || [])
         .map(function (q) { return q.slice(1, -1); })
         .filter(function (v, i, arr) { return arr.indexOf(v) === i; });
@@ -397,6 +403,7 @@
     if (lang !== 'auto' || !session || !ready) return;           // a chosen language wins
     heard += ' ' + text;
     if (heard.length > 400) heard = heard.slice(-400);
+    question = heard;             // kept past turnComplete, so the card keeps its context
     var d = detect(heard);
     if (!d || d === spoken) return;
     spoken = d;
@@ -416,7 +423,8 @@
       markReady();
       if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
       if (sc.inputTranscription && sc.inputTranscription.text) {
-        if (!heard) { cardsShown = {}; }         // a new question: start the panel over
+        // a new question: start the panel, the stored question and the lookups over
+        if (!heard) { question = ''; curCard = null; curScore = 0; lastQuery = ''; }
         addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); maybeBye(sc.inputTranscription.text);
       }
       if (sc.outputTranscription && sc.outputTranscription.text) { addText('bot', sc.outputTranscription.text); botSaid += ' ' + sc.outputTranscription.text; }
@@ -424,7 +432,7 @@
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
       if (sc.turnComplete) {
         dedupe();
-        if (botSaid.trim()) { showCard(cardFor(botSaid, heard)); logTurn(heard, botSaid); }
+        if (botSaid.trim()) { showCard(cardFor(botSaid, question + ' ' + lastQuery)); logTurn(heard || question, botSaid); }
         botSaid = ''; turnText = ''; heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
@@ -464,7 +472,7 @@
     job.then(function (j) {
       var text = j.result || 'No relevant information found.';
       if (call.name === 'get_contact_info') showContact(text);
-      else showCard(cardFor(text, String(args.query || '') + ' ' + heard));
+      else lastQuery += ' ' + String(args.query || '');   // the card waits for the full answer
       return text;
     }).catch(function () { return 'The lookup failed. Suggest emailing anchana.techie@gmail.com.'; })
       .then(function (text) {
@@ -562,18 +570,37 @@
      The wake word runs on the device through JS_Files/wake.js: the microphone
      is read here, scored here, and nothing leaves the browser until it fires.
      It is off until a visitor turns it on, and the choice is remembered. */
-  var wakeOff = true, wakeBusy = false, wakeDebug = /[?&]wake=debug/.test(location.search);
+  var wakeOff = true, wakeBusy = false, teaching = false,
+      wakeDebug = /[?&]wake=debug/.test(location.search);
   try { wakeOff = localStorage.getItem('gwen-wake') !== 'on'; } catch (e) {}
-  var WAKE_MODEL = 'hey_mycroft_v0.1.onnx';            // swap for your own .onnx
-  var WAKE_PHRASE = 'Hey Mycroft';
-  var WAKE_READY = 'Say \u201c' + WAKE_PHRASE + '\u201d \u2014 heard on your device only, nothing is sent anywhere.';
+  // The first file that loads wins. Drop a trained hey_gwen.onnx into
+  // Models/wake/ and the phrase changes on its own, with nothing else to edit;
+  // until then a voice taught in the browser carries "Hey Gwen", and the
+  // Mycroft model is the last resort so the feature still works untaught.
+  var WAKE_MODELS = ['hey_gwen.onnx', 'hey_mycroft_v0.1.onnx'];
+  var WAKE_PHRASE = 'Hey Gwen';
 
+  function phraseNow() {
+    var W = window.WakeWord;
+    if (!W) return 'Hey Gwen';
+    if (W.mode() === 'voice' || W.loaded() === 'hey_gwen.onnx') return 'Hey Gwen';
+    return W.taught() ? 'Hey Gwen' : 'Hey Mycroft';
+  }
+  function wakeReady() {
+    return 'Say \u201c' + WAKE_PHRASE + '\u201d \u2014 heard on your device only, nothing is sent anywhere.';
+  }
   function wakeHint(on, msg) {
-    els.hint.textContent = on ? (msg || WAKE_READY) : '';
+    els.hint.textContent = on ? (msg || wakeReady()) : '';
     if (els.wake) {
       els.wake.hidden = !(window.WakeWord && window.WakeWord.available());
       els.wake.textContent = on ? '\ud83c\udf99 Wake word on' : '\ud83c\udf99 Wake word off';
       els.wake.setAttribute('aria-pressed', String(!!on));
+    }
+    if (state === 'idle') setState('idle');     // the status line follows the phrase
+    if (els.teach) {
+      els.teach.hidden = !(window.WakeWord && window.WakeWord.available()) || teaching;
+      els.teach.textContent = (window.WakeWord && window.WakeWord.taught())
+        ? '\ud83d\udd01 Teach \u201cHey Gwen\u201d again' : '\ud83c\udfa7 Teach it \u201cHey Gwen\u201d';
     }
   }
   function startWake() {
@@ -584,13 +611,12 @@
     wakeBusy = true;
     wakeHint(true, 'Getting the wake word ready\u2026');
     window.WakeWord.start({
-      model: WAKE_MODEL,
-      threshold: 0.5,
+      models: WAKE_MODELS,
       cooldownMs: 3000,
       onWake: function () { wakeHint(true, 'Heard you \u2014 starting\u2026'); stopWake(); start(); },
       onScore: function (v) { if (wakeDebug) wakeHint(true, WAKE_PHRASE + ' score: ' + v.toFixed(3)); },
       onError: function (err) { if (window.console) console.debug('[Gwen] wake error:', err); }
-    }).then(function () { wakeBusy = false; wakeHint(true); })
+    }).then(function () { wakeBusy = false; WAKE_PHRASE = phraseNow(); wakeHint(true); })
       .catch(function (err) {
         wakeBusy = false; wakeOff = true;
         try { localStorage.setItem('gwen-wake', 'off'); } catch (e) {}
@@ -604,14 +630,28 @@
   function stopWake() { if (window.WakeWord) window.WakeWord.stop(); wakeBusy = false; wakeHint(false); }
   function armWake() {
     if (els.wake) els.wake.hidden = !(window.WakeWord && window.WakeWord.available());
+    WAKE_PHRASE = phraseNow();
     if (wakeOff) { wakeHint(false); return; }
     startWake();
   }
 
   if (els.doc) {
+    // The Talk page animates in, and an animated ancestor makes `position: fixed`
+    // measure from the page instead of the window, so the pop-up lives on <body>.
+    if (els.doc.parentNode !== document.body) document.body.appendChild(els.doc);
     els.doc.addEventListener('click', function (e) { if (e.target === els.doc) closeDoc(); });
     var dc = $('talkDocClose'); if (dc) dc.addEventListener('click', closeDoc);
   }
+
+  // Opening a card is caught on the way down, before anything else can act on
+  // the click, so a document can never turn into a jump to another page.
+  document.addEventListener('click', function (e) {
+    var t = e.target, a = null;
+    while (t && t !== document) { if (t.classList && t.classList.contains('talk-card')) { a = t; break; } t = t.parentNode; }
+    if (!a || !a.getAttribute('data-pop')) return;
+    e.preventDefault(); e.stopPropagation();
+    if (a.__card) openDoc(a.__card);
+  }, true);
 
   if (els.interview) {
     els.interview.setAttribute('aria-pressed', String(interviewMode));
@@ -622,6 +662,42 @@
       if (state !== 'idle' && state !== 'ended' && state !== 'error') finish('Interview mode ' + (interviewMode ? 'on' : 'off') + '. Tap the fire to start again.');
     });
   }
+
+  // Teaching the phrase: three takes, kept as embeddings in this browser. It
+  // is the way to get "Hey Gwen" without training a model, and it is tuned to
+  // whoever teaches it.
+  if (els.teach) els.teach.addEventListener('click', function () {
+    if (teaching || !window.WakeWord) return;
+    teaching = true;
+    var wasOn = !wakeOff;
+    stopWake();
+    els.teach.hidden = true;
+    window.WakeWord.enroll({
+      onPrompt: function (step, i, n) {
+        els.hint.textContent =
+          step === 'warming' ? 'Getting the microphone ready\u2026' :
+          step === 'ready' ? 'Get ready\u2026 (' + i + ' of ' + n + ')' :
+          step === 'listening' ? 'Say \u201cHey Gwen\u201d now (' + i + ' of ' + n + ')' :
+          step === 'got' ? 'Got it (' + i + ' of ' + n + ')' :
+          step === 'again' ? 'That was too quiet \u2014 once more, a little louder.' : '';
+      }
+    }).then(function () {
+      teaching = false; wakeOff = false;
+      try { localStorage.setItem('gwen-wake', 'on'); } catch (e) {}
+      WAKE_PHRASE = 'Hey Gwen';
+      startWake();
+    }).catch(function (err) {
+      teaching = false;
+      var m = err && err.message, name = err && err.name;
+      wakeHint(false);
+      els.hint.textContent =
+        (name === 'NotAllowedError' || name === 'SecurityError') ? 'The microphone was blocked, so there was nothing to learn from.' :
+        m === 'quiet' ? 'I couldn\u2019t hear the phrase \u2014 try again somewhere quieter.' :
+        m === 'inconsistent' ? 'Those takes sounded quite different from each other. Try again, saying it the same way each time.' :
+        'Teaching the phrase didn\u2019t work on this browser.';
+      if (wasOn) setTimeout(startWake, 1200);
+    });
+  });
 
   if (els.wake) els.wake.addEventListener('click', function () {
     wakeOff = !wakeOff;
@@ -636,7 +712,7 @@
       return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
     }
     stopWake();
-    retries = 0; spoken = ''; heard = ''; botSaid = ''; turnText = ''; cardsShown = {};
+    retries = 0; spoken = ''; heard = ''; botSaid = ''; turnText = ''; lastQuery = ''; question = ''; curCard = null; curScore = 0;
     if (els.cards) els.cards.innerHTML = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
