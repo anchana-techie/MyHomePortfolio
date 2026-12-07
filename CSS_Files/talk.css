@@ -215,44 +215,33 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
   .talk-files-head, .talk-files-empty { display: none; }
   .talk-files-list { flex-direction: row; gap: .5rem; overflow-x: auto; padding-bottom: .2rem; }
   .talk-files-list .talk-card { min-width: 230px; }
+  .talk-files-list .talk-shots { min-width: 230px; }
+  .talk-files-list .talk-shots-frame img { height: 132px; }
 }
 
 
-/* A document a card points at, shown without leaving the conversation. */
-.talk-doc {
-  position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center;
-  padding: 3vmin; background: rgba(5, 8, 16, .82); backdrop-filter: blur(6px);
-  animation: talk-doc-in .22s ease;
+/* The photos for a section, in the column under its link. They turn by
+   themselves, so a visitor talking to Gwen never has to touch anything. */
+.talk-shots { display: flex; flex-direction: column; gap: .4rem; min-height: 0; }
+.talk-shots-wait { margin: 0; font-size: .76rem; color: var(--text-muted); }
+.talk-shots-frame {
+  position: relative; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--border); background: rgba(11, 18, 32, .55);
+  animation: talk-card-in .45s ease both;
 }
-.talk-doc[hidden] { display: none; }
-@keyframes talk-doc-in { from { opacity: 0 } to { opacity: 1 } }
-.talk-doc-box {
-  display: flex; flex-direction: column; width: min(1000px, 94vw); height: min(90vh, 1000px);
-  border-radius: 16px; overflow: hidden; border: 1px solid rgba(var(--accent-rgb), .45); background: var(--bg-card);
+.talk-shots-link { display: block; line-height: 0; }
+.talk-shots-frame img {
+  width: 100%; height: clamp(150px, 30vh, 300px); object-fit: cover;
+  transition: opacity .25s ease;
 }
-.talk-doc-bar { display: flex; align-items: center; gap: .9rem; padding: .6rem .9rem; border-bottom: 1px solid var(--border); }
-.talk-doc-name { flex: 1; min-width: 0; font-size: .86rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.talk-doc-open { font-size: .78rem; color: var(--gold); text-decoration: none; white-space: nowrap; }
-.talk-doc-close {
-  font: inherit; font-size: 1.3rem; line-height: 1; width: 2rem; height: 2rem; border-radius: 50%; cursor: pointer;
-  border: 1px solid var(--border); background: transparent; color: var(--text-soft);
-}
-.talk-doc-close:hover { border-color: rgba(var(--accent-rgb), .6); color: var(--text); }
-.talk-doc-body { flex: 1; min-height: 0; background: #0b1220; display: flex; align-items: center; justify-content: center; }
-.talk-doc-body iframe { width: 100%; height: 100%; border: 0; }
-.talk-doc-body { position: relative; }
-.talk-doc-body img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.talk-doc-wait { color: var(--text-muted); font-size: .86rem; }
-.talk-doc-nav {
+.talk-shots-count { align-self: flex-end; font-size: .7rem; color: var(--text-muted); }
+.talk-shot-nav {
   position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
-  font: 400 1.8rem/1 var(--body); width: 2.6rem; height: 2.6rem; border-radius: 50%; cursor: pointer;
-  border: 1px solid var(--border); background: rgba(11, 18, 32, .72); color: var(--text); backdrop-filter: blur(4px);
+  font: 400 1.3rem/1 var(--body); width: 1.9rem; height: 1.9rem; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--border); background: rgba(11, 18, 32, .72); color: var(--text);
+  backdrop-filter: blur(4px); opacity: 0; transition: opacity .2s ease;
 }
-.talk-doc-nav:hover { border-color: rgba(var(--accent-rgb), .7); }
-.talk-doc-nav.prev { left: .7rem; }
-.talk-doc-nav.next { right: .7rem; }
-.talk-doc-count {
-  position: absolute; bottom: .7rem; left: 50%; transform: translateX(-50%);
-  font-size: .74rem; color: var(--text-soft); padding: .2rem .7rem; border-radius: 999px;
-  background: rgba(11, 18, 32, .72); backdrop-filter: blur(4px);
-}
+.talk-shots-frame:hover .talk-shot-nav, .talk-shot-nav:focus-visible { opacity: 1; }
+.talk-shot-nav:hover { border-color: rgba(var(--accent-rgb), .7); }
+.talk-shot-nav.prev { left: .45rem; }
+.talk-shot-nav.next { right: .45rem; }

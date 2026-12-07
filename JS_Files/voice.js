@@ -29,7 +29,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var els = {
     orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), teach: $('talkTeach'), cards: $('talkCards'),
-    doc: $('talkDoc'), docBody: $('talkDocBody'), docName: $('talkDocName'), docOpen: $('talkDocOpen'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
+    interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
@@ -97,8 +97,30 @@
       else if (add.indexOf(turnText) === 0 && turnText) add = add.slice(turnText.length);
       turnText += add;
       curBot.textContent = tidy(turnText);
+      collapseRepeat();
     }
     els.log.scrollTop = els.log.scrollHeight;
+  }
+
+  // Gwen sometimes answers, looks something up, and answers again. As soon as
+  // what she is saying now is recognisably what she already said, the older
+  // bubble goes, so the transcript carries it once.
+  function collapseRepeat() {
+    if (words(turnText).length < 12) return;
+    var msgs = els.log.querySelectorAll('.talk-bot');
+    for (var i = msgs.length - 2; i >= 0 && i >= msgs.length - 4; i--) {
+      if (msgs[i] === curBot) continue;
+      if (alreadySaid(msgs[i].textContent, turnText) > 0.85) { msgs[i].remove(); return; }
+    }
+  }
+  // how much of what is being said now was in that earlier reply
+  function alreadySaid(older, now) {
+    var wa = words(now), wb = words(older);
+    if (!wa.length || !wb.length) return 0;
+    var seen = {}, hit = 0;
+    wb.forEach(function (w) { seen[w] = (seen[w] || 0) + 1; });
+    wa.forEach(function (w) { if (seen[w]) { seen[w]--; hit++; } });
+    return hit / wa.length;
   }
 
   function words(t) { return t.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f\u0900-\u0fff\u3040-\u9fff\s]/g, ' ').split(/\s+/).filter(Boolean); }
@@ -295,89 +317,85 @@
     var c = found.card;
     if (curCard && (found.score <= curScore || curCard.id === c.id)) return;
     curCard = c; curScore = found.score;
+    stopShots();
     if (els.cards) els.cards.innerHTML = '';       // one question, one card
-    var pop = !!(c.doc || c.gallery);
     var a = document.createElement('a');
     a.className = 'talk-card';
-    // A card that opens here points at the Talk page, not at a section: if the
-    // click handler ever fails to run, the visitor stays where they are instead
-    // of being thrown onto another page mid-conversation.
-    a.href = pop ? '#talk' : (c.link || '#talk');
-    if (pop) { a.setAttribute('data-pop', '1'); a.__card = c; }
-    a.innerHTML = '';
+    a.href = c.doc || c.link || '#talk';
+    if (c.doc) { a.target = '_blank'; a.rel = 'noopener'; }
     var eb = document.createElement('span'); eb.className = 'talk-card-eyebrow'; eb.textContent = c.eyebrow || '';
     var ti = document.createElement('strong'); ti.className = 'talk-card-title'; ti.textContent = c.title || '';
     var tx = document.createElement('span'); tx.className = 'talk-card-text'; tx.textContent = c.text || '';
     var go = document.createElement('span'); go.className = 'talk-card-go';
-    go.textContent = pop ? 'View \u2192' : 'Open \u2192';
+    go.textContent = c.doc ? 'Open the document \u2197' : 'Open \u2192';
     a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
     var host = els.cards || els.log;
     host.appendChild(a);
     if (host === els.log) { els.log.hidden = false; els.log.scrollTop = els.log.scrollHeight; }
     else host.scrollTop = host.scrollHeight;
+    if (c.gallery && els.cards) loadShots(c, host);
   }
 
-  // A certificate or the resume opens here rather than taking them off the page.
-  function openDoc(c) {
-    var box = els.docBody;
-    if (!box) { if (c.doc) window.open(c.doc, '_blank', 'noopener'); return; }
-    box.innerHTML = '';
-    els.docName.textContent = c.title || '';
-    els.doc.hidden = false;
-    document.addEventListener('keydown', escDoc);
-    if (c.doc) {
-      els.docOpen.href = c.doc; els.docOpen.hidden = false;
-      var node;
-      if (/\.pdf($|\?)/i.test(c.doc)) { node = document.createElement('iframe'); node.src = c.doc + '#view=FitH'; node.title = c.title || 'Document'; }
-      else { node = document.createElement('img'); node.src = c.doc; node.alt = c.title || 'Document'; }
-      box.appendChild(node);
-      return;
-    }
-    // a gallery: every image named anywhere in that JSON file
-    els.docOpen.href = c.link || '#talk'; els.docOpen.hidden = false;
-    var wait = document.createElement('p'); wait.className = 'talk-doc-wait'; wait.textContent = 'Loading photos\u2026';
-    box.appendChild(wait);
+  /* ------------------------------------------------------------ the photos
+     A section with pictures shows them in the column itself, under the link,
+     rather than over the conversation: nothing has to be opened or dismissed
+     while Gwen is still talking. A card with no pictures to find stays a
+     plain link.                                                           */
+  var shotTimer = 0, shotToken = 0;
+
+  function stopShots() { clearInterval(shotTimer); shotTimer = 0; shotToken++; }
+
+  function loadShots(c, host) {
+    var mine = ++shotToken;
+    var box = document.createElement('div');
+    box.className = 'talk-shots';
+    box.innerHTML = '<p class="talk-shots-wait">Loading photos\u2026</p>';
+    host.appendChild(box);
     fetch(c.gallery, { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (raw) {
+      if (mine !== shotToken) return;
       var shots = (raw.match(/"[^"]+\.(?:jpg|jpeg|png|webp)"/gi) || [])
         .map(function (q) { return q.slice(1, -1); })
         .filter(function (v, i, arr) { return arr.indexOf(v) === i; });
-      if (!shots.length) { wait.textContent = 'No photos to show.'; return; }
-      carousel(box, shots, c.title || '');
-    }).catch(function () { wait.textContent = 'Those photos couldn\u2019t be loaded.'; });
+      if (!shots.length) { box.remove(); return; }   // a link on its own, then
+      carousel(box, shots, c.title || '', mine);
+    }).catch(function () { if (mine === shotToken) box.remove(); });
   }
 
-  function carousel(box, shots, title) {
+  function carousel(box, shots, title, mine) {
     box.innerHTML = '';
-    var i = 0;
-    var img = document.createElement('img'); img.alt = title;
-    var prev = document.createElement('button'); prev.className = 'talk-doc-nav prev'; prev.type = 'button';
+    var i = 0, held = false;
+    var frame = document.createElement('div'); frame.className = 'talk-shots-frame';
+    var link = document.createElement('a'); link.className = 'talk-shots-link';
+    link.target = '_blank'; link.rel = 'noopener'; link.title = 'Open this photo full size';
+    var img = document.createElement('img'); img.alt = title; img.loading = 'lazy';
+    link.appendChild(img);
+    var prev = document.createElement('button'); prev.className = 'talk-shot-nav prev'; prev.type = 'button';
     prev.setAttribute('aria-label', 'Previous photo'); prev.textContent = '\u2039';
-    var next = document.createElement('button'); next.className = 'talk-doc-nav next'; next.type = 'button';
+    var next = document.createElement('button'); next.className = 'talk-shot-nav next'; next.type = 'button';
     next.setAttribute('aria-label', 'Next photo'); next.textContent = '\u203a';
-    var count = document.createElement('span'); count.className = 'talk-doc-count';
+    var count = document.createElement('span'); count.className = 'talk-shots-count';
+
     function show(n) {
       i = (n + shots.length) % shots.length;
       img.src = shots[i];
+      link.href = shots[i];
       count.textContent = (i + 1) + ' / ' + shots.length;
-      els.docOpen.href = shots[i];
     }
+    function step() { if (!held && mine === shotToken) show(i + 1); }
     prev.addEventListener('click', function () { show(i - 1); });
     next.addEventListener('click', function () { show(i + 1); });
-    box.appendChild(img); box.appendChild(prev); box.appendChild(next); box.appendChild(count);
-    box.dataset.carousel = '1';
+    // it turns by itself so the photos can be watched hands-free, and waits
+    // while anyone is actually looking at one
+    box.addEventListener('mouseenter', function () { held = true; });
+    box.addEventListener('mouseleave', function () { held = false; });
+
+    frame.appendChild(link);
+    if (shots.length > 1) { frame.appendChild(prev); frame.appendChild(next); }
+    box.appendChild(frame); box.appendChild(count);
     show(0);
-    docKeys = function (e) {
-      if (e.key === 'ArrowLeft') show(i - 1);
-      else if (e.key === 'ArrowRight') show(i + 1);
-    };
+    clearInterval(shotTimer);
+    if (shots.length > 1) shotTimer = setInterval(step, 4500);
   }
-  function closeDoc() {
-    if (!els.doc) return;
-    els.doc.hidden = true; els.docBody.innerHTML = ''; els.docBody.removeAttribute('data-carousel'); docKeys = null;
-    document.removeEventListener('keydown', escDoc);
-  }
-  var docKeys = null;
-  function escDoc(e) { if (e.key === 'Escape') closeDoc(); else if (docKeys) docKeys(e); }
 
   /* ------------------------------------------------- which language is this?
      Gemini's own guess is unreliable for Indian-accented speech (it hears Hindi
@@ -406,11 +424,26 @@
     question = heard;             // kept past turnComplete, so the card keeps its context
     var d = detect(heard);
     if (!d || d === spoken) return;
+    var first = !spoken;
     spoken = d;
     setState(state);
+    if (first && d === 'en') return;        // English is where she starts anyway
+    steer(d);
+  }
+
+  // The note goes into the conversation without asking for a reply. Sent as
+  // ordinary input it reads as a second question, and Gwen answers the first
+  // one all over again - which is what used to put the same paragraph on the
+  // screen twice.
+  function steer(d) {
+    var note = 'The visitor is speaking ' + LANG_NAME[d] + '. Reply in ' + LANG_NAME[d] +
+      ' from now on, and keep following them if they change again. Do not mention this note.';
     try {
-      session.sendRealtimeInput({ text: 'The visitor is speaking ' + LANG_NAME[d] +
-        '. Reply in ' + LANG_NAME[d] + ' from now on, and keep following them if they change again. Do not mention this note.' });
+      if (session.sendClientContent) {
+        session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: note }] }], turnComplete: false });
+      } else {
+        session.sendRealtimeInput({ text: note });
+      }
     } catch (e) {}
   }
 
@@ -635,24 +668,6 @@
     startWake();
   }
 
-  if (els.doc) {
-    // The Talk page animates in, and an animated ancestor makes `position: fixed`
-    // measure from the page instead of the window, so the pop-up lives on <body>.
-    if (els.doc.parentNode !== document.body) document.body.appendChild(els.doc);
-    els.doc.addEventListener('click', function (e) { if (e.target === els.doc) closeDoc(); });
-    var dc = $('talkDocClose'); if (dc) dc.addEventListener('click', closeDoc);
-  }
-
-  // Opening a card is caught on the way down, before anything else can act on
-  // the click, so a document can never turn into a jump to another page.
-  document.addEventListener('click', function (e) {
-    var t = e.target, a = null;
-    while (t && t !== document) { if (t.classList && t.classList.contains('talk-card')) { a = t; break; } t = t.parentNode; }
-    if (!a || !a.getAttribute('data-pop')) return;
-    e.preventDefault(); e.stopPropagation();
-    if (a.__card) openDoc(a.__card);
-  }, true);
-
   if (els.interview) {
     els.interview.setAttribute('aria-pressed', String(interviewMode));
     els.interview.addEventListener('click', function () {
@@ -713,6 +728,7 @@
     }
     stopWake();
     retries = 0; spoken = ''; heard = ''; botSaid = ''; turnText = ''; lastQuery = ''; question = ''; curCard = null; curScore = 0;
+    stopShots();
     if (els.cards) els.cards.innerHTML = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
