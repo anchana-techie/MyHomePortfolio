@@ -48,17 +48,20 @@
     {
       "id": "databricks-cert",
       "match": [
-        "certified",
-        "databricks"
+        "databricks certified",
+        "certified data engineer",
+        "data engineer associate"
       ],
       "also": [
         "certification",
-        "data engineer associate"
+        "certificate",
+        "certified"
       ],
       "eyebrow": "Certification",
       "title": "Databricks Certified Data Engineer Associate",
       "text": "The certification behind the migration and pipeline work.",
-      "link": "#education"
+      "link": "#home",
+      "doc": "Images/Databricks.png"
     },
     {
       "id": "education",

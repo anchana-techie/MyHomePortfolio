@@ -98,6 +98,7 @@
       turnText += add;
       curBot.textContent = tidy(turnText);
       collapseRepeat();
+      if (!cardTimer) cardTimer = setTimeout(function () { cardTimer = 0; syncCards(); }, 250);
     }
     els.log.scrollTop = els.log.scrollHeight;
   }
@@ -283,7 +284,7 @@
      As Gwen talks, anything she mentions that has a page of its own appears
      as a card in the transcript, so a visitor can click through instead of
      only hearing about it. The list lives in JSON_Files/voice-cards.json. */
-  var CARDS = [], lastQuery = '', question = '', curCard = null, curScore = 0;
+  var CARDS = [], lastQuery = '', question = '', shown = [], CARD_MAX = 4;
   fetch('JSON_Files/voice-cards.json', { cache: 'no-cache' }).then(function (r) { return r.json(); })
     .then(function (j) { CARDS = (j && j.cards) || []; }).catch(function () {});
 
@@ -292,33 +293,76 @@
   // first-match rule gave the wrong card. What the visitor asked counts double.
   function cardScore(c, said, asked) {
     var best = 0;
+    // a longer phrase is a surer match, but only up to a point: left uncapped,
+    // one long phrase scored so far above the rest that it raised the bar and
+    // hid the other things the same answer mentioned
+    function lift(w) { return Math.min(w.length, 12) / 8; }
     function hit(where, weight) {
       (c.match || []).forEach(function (w) {
-        if (where.indexOf(w.toLowerCase()) >= 0) best = Math.max(best, (3 + w.length / 8) * weight);
+        if (where.indexOf(w.toLowerCase()) >= 0) best = Math.max(best, (3 + lift(w)) * weight);
       });
       (c.also || []).forEach(function (w) {
-        if (where.indexOf(w.toLowerCase()) >= 0) best = Math.max(best, (2 + w.length / 8) * weight);
+        if (where.indexOf(w.toLowerCase()) >= 0) best = Math.max(best, (2 + lift(w)) * weight);
       });
     }
     hit(said, 1); hit(asked, 2);
     return best;
   }
   function clean(t) { return ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ') + ' '; }
-  function cardFor(said, asked) {
-    var a = clean(said), b = clean(asked), best = null, bestScore = 0;
+  // Everything the answer touches on, strongest first. The bar is relative to
+  // the best match, so a passing mention inside a reply about something else
+  // doesn't earn a card of its own.
+  function cardsFor(said, asked) {
+    var a = clean(said), b = clean(asked), found = [];
     for (var i = 0; i < CARDS.length; i++) {
       var sc = cardScore(CARDS[i], a, b);
-      if (sc > bestScore) { bestScore = sc; best = CARDS[i]; }
+      if (sc > 0) found.push({ card: CARDS[i], score: sc });
     }
-    return bestScore > 0 ? { card: best, score: bestScore } : null;
+    found.sort(function (x, y) { return y.score - x.score; });
+    if (!found.length) return found;
+    var bar = Math.max(found[0].score * 0.62, 3);
+    return found.filter(function (f) { return f.score >= bar; }).slice(0, CARD_MAX);
   }
-  function showCard(found) {
-    if (!found) return;
-    var c = found.card;
-    if (curCard && (found.score <= curScore || curCard.id === c.id)) return;
-    curCard = c; curScore = found.score;
+
+  // Cards are kept in step with what Gwen is saying as she says it, rather
+  // than appearing once she has finished. Only the difference is applied, so
+  // a card already on screen is never rebuilt underneath the visitor.
+  function syncCards() {
+    if (!els.cards || !CARDS.length) return;
+    var keep = cardsFor(botSaid + ' ' + turnText, question + ' ' + lastQuery);
+    if (!keep.length) return;
+    var wanted = {}, i;
+    keep.forEach(function (f) { wanted[f.card.id] = f.card; });
+
+    for (i = shown.length - 1; i >= 0; i--) {
+      if (!wanted[shown[i].id]) { shown[i].el.remove(); shown.splice(i, 1); }
+    }
+    var have = {};
+    shown.forEach(function (s) { have[s.id] = true; });
+    keep.forEach(function (f) {
+      if (have[f.card.id]) return;
+      shown.push({ id: f.card.id, el: cardEl(f.card), card: f.card });
+      els.cards.appendChild(shown[shown.length - 1].el);
+    });
+
+    // with more than one card the photos take less room, so the whole set
+    // stays in view instead of pushing the last card out of the column
+    els.cards.classList.toggle('many', shown.length > 1);
+
+    // the photos belong to the strongest card that has any
+    var owner = null;
+    for (i = 0; i < keep.length; i++) if (keep[i].card.gallery) { owner = keep[i].card; break; }
+    if (!owner) { stopShots(); if (shotBox) { shotBox.remove(); shotBox = null; } shotOwner = ''; return; }
+    if (shotOwner === owner.id) return;
     stopShots();
-    if (els.cards) els.cards.innerHTML = '';       // one question, one card
+    if (shotBox) { shotBox.remove(); shotBox = null; }
+    shotOwner = owner.id;
+    var after = null;
+    shown.forEach(function (sc) { if (sc.id === owner.id) after = sc.el; });
+    loadShots(owner, after);
+  }
+
+  function cardEl(c) {
     var a = document.createElement('a');
     a.className = 'talk-card';
     a.href = c.doc || c.link || '#talk';
@@ -329,11 +373,14 @@
     var go = document.createElement('span'); go.className = 'talk-card-go';
     go.textContent = c.doc ? 'Open the document \u2197' : 'Open \u2192';
     a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
-    var host = els.cards || els.log;
-    host.appendChild(a);
-    if (host === els.log) { els.log.hidden = false; els.log.scrollTop = els.log.scrollHeight; }
-    else host.scrollTop = host.scrollHeight;
-    if (c.gallery && els.cards) loadShots(c, host);
+    return a;
+  }
+
+  function clearCards() {
+    stopShots();
+    clearTimeout(cardTimer); cardTimer = 0;
+    shown = []; shotOwner = ''; shotBox = null;
+    if (els.cards) els.cards.innerHTML = '';
   }
 
   /* ------------------------------------------------------------ the photos
@@ -341,24 +388,26 @@
      rather than over the conversation: nothing has to be opened or dismissed
      while Gwen is still talking. A card with no pictures to find stays a
      plain link.                                                           */
-  var shotTimer = 0, shotToken = 0;
+  var shotTimer = 0, shotToken = 0, shotBox = null, shotOwner = '', cardTimer = 0;
 
   function stopShots() { clearInterval(shotTimer); shotTimer = 0; shotToken++; }
 
-  function loadShots(c, host) {
+  function loadShots(c, after) {
     var mine = ++shotToken;
     var box = document.createElement('div');
     box.className = 'talk-shots';
     box.innerHTML = '<p class="talk-shots-wait">Loading photos\u2026</p>';
-    host.appendChild(box);
+    shotBox = box;
+    if (after && after.parentNode) after.parentNode.insertBefore(box, after.nextSibling);
+    else els.cards.appendChild(box);
     fetch(c.gallery, { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (raw) {
       if (mine !== shotToken) return;
       var shots = (raw.match(/"[^"]+\.(?:jpg|jpeg|png|webp)"/gi) || [])
         .map(function (q) { return q.slice(1, -1); })
         .filter(function (v, i, arr) { return arr.indexOf(v) === i; });
-      if (!shots.length) { box.remove(); return; }   // a link on its own, then
+      if (!shots.length) { box.remove(); if (shotBox === box) shotBox = null; return; }  // a link on its own
       carousel(box, shots, c.title || '', mine);
-    }).catch(function () { if (mine === shotToken) box.remove(); });
+    }).catch(function () { if (mine === shotToken) { box.remove(); if (shotBox === box) shotBox = null; } });
   }
 
   function carousel(box, shots, title, mine) {
@@ -457,7 +506,7 @@
       if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
       if (sc.inputTranscription && sc.inputTranscription.text) {
         // a new question: start the panel, the stored question and the lookups over
-        if (!heard) { question = ''; curCard = null; curScore = 0; lastQuery = ''; }
+        if (!heard) { question = ''; lastQuery = ''; clearCards(); }
         addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); maybeBye(sc.inputTranscription.text);
       }
       if (sc.outputTranscription && sc.outputTranscription.text) { addText('bot', sc.outputTranscription.text); botSaid += ' ' + sc.outputTranscription.text; }
@@ -465,7 +514,8 @@
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
       if (sc.turnComplete) {
         dedupe();
-        if (botSaid.trim()) { showCard(cardFor(botSaid, question + ' ' + lastQuery)); logTurn(heard || question, botSaid); }
+        clearTimeout(cardTimer); cardTimer = 0;
+        if (botSaid.trim()) { syncCards(); logTurn(heard || question, botSaid); }
         botSaid = ''; turnText = ''; heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
@@ -727,9 +777,9 @@
       return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
     }
     stopWake();
-    retries = 0; spoken = ''; heard = ''; botSaid = ''; turnText = ''; lastQuery = ''; question = ''; curCard = null; curScore = 0;
-    stopShots();
-    if (els.cards) els.cards.innerHTML = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
+    retries = 0; spoken = ''; heard = ''; botSaid = ''; turnText = ''; lastQuery = ''; question = '';
+    clearCards();
+    els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
     var AC = window.AudioContext || window.webkitAudioContext;

@@ -51,7 +51,7 @@
 
 /* A card for anything Gwen mentions that has a page of its own. */
 .talk-card {
-  display: flex; flex-direction: column; gap: .18rem;
+  display: flex; flex-direction: column; gap: .18rem; flex: 0 0 auto;
   margin: .2rem 0; padding: .7rem .9rem; border-radius: 14px; text-decoration: none;
   border: 1px solid rgba(var(--accent2-rgb), .45);
   background: linear-gradient(135deg, rgba(var(--accent2-rgb), .12), rgba(var(--accent-rgb), .05));
@@ -222,10 +222,12 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
 
 /* The photos for a section, in the column under its link. They turn by
    themselves, so a visitor talking to Gwen never has to touch anything. */
-.talk-shots { display: flex; flex-direction: column; gap: .4rem; min-height: 0; }
+/* the column is a flex column, so these must refuse to be squeezed: without
+   it a second card flattened the photos to a sliver */
+.talk-shots { display: flex; flex-direction: column; gap: .4rem; flex: 0 0 auto; }
 .talk-shots-wait { margin: 0; font-size: .76rem; color: var(--text-muted); }
 .talk-shots-frame {
-  position: relative; border-radius: 14px; overflow: hidden;
+  position: relative; border-radius: 14px; overflow: hidden; flex: 0 0 auto;
   border: 1px solid var(--border); background: rgba(11, 18, 32, .55);
   animation: talk-card-in .45s ease both;
 }
@@ -235,6 +237,7 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
   transition: opacity .25s ease;
 }
 .talk-shots-count { align-self: flex-end; font-size: .7rem; color: var(--text-muted); }
+.talk-files-list.many .talk-shots-frame img { height: clamp(110px, 17vh, 180px); }
 .talk-shot-nav {
   position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
   font: 400 1.3rem/1 var(--body); width: 1.9rem; height: 1.9rem; border-radius: 50%; cursor: pointer;
