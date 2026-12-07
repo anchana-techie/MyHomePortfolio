@@ -150,7 +150,9 @@ requirements.txt           backend packages (Render)
 
 A page before **What's New** where visitors talk to a Gemini Live assistant (English, Tamil, Hindi, French, Japanese; interruptible). Files: `voice.py` (backend), `JS_Files/voice.js`, `CSS_Files/talk.css`, page `#page-talk` in `index.html`.
 
-**Layout:** on a screen at least 950px wide and 600px tall the page splits in two — Gwen on the left, the conversation on the right — and the page itself is pinned so only the transcript scrolls. The orb takes whatever height is left, so a short laptop screen shrinks it rather than pushing the controls out of view. Narrower or shorter screens keep the normal stacked, scrolling page.
+**Layout:** this page carries no section heading of its own — "Talk to Gwen" and its rule are there for screen readers only, because the heading plus a section's usual padding was taking the top fifth of the window to say what the page already says. Past 1250px the room goes into type, cards and the orb, so the whole thing can be read from across a desk. The cards column fades out at the bottom rather than slicing the last card off, so a column holding more than fits reads as scrollable.
+
+On a screen at least 950px wide and 600px tall the page splits in two — Gwen on the left, the conversation on the right — and the page itself is pinned so only the transcript scrolls. The orb takes whatever height is left, so a short laptop screen shrinks it rather than pushing the controls out of view. Narrower or shorter screens keep the normal stacked, scrolling page.
 
 **The orb:** a flame drawn in code (`JS_Files/flame.js`) that the phoenix rises out of on the first reply, hovers in while listening, glows in while speaking, and falls to dust back into when the conversation ends (`JS_Files/phoenix.js`, clips in `Animation/phoenix/`). The clips are keyed with a small WebGL shader that turns their black background transparent, so they sit on the page in either theme, and they're only downloaded when someone opens the page.
 

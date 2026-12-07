@@ -7,7 +7,12 @@
 .talk-files-head {
   margin: 0; font: 600 .66rem/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-muted);
 }
-.talk-files-list { display: flex; flex-direction: column; gap: .6rem; overflow-y: auto; min-height: 0; }
+.talk-files-list {
+  display: flex; flex-direction: column; gap: .6rem; overflow-y: auto; min-height: 0;
+  /* the last card fades out rather than being sliced off, so a column with
+     more in it than fits reads as scrollable instead of broken */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+}
 .talk-files-empty { margin: 0; font-size: .78rem; color: var(--text-muted); line-height: 1.6; }
 
 .talk-langs { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
@@ -194,6 +199,41 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
      have to be pinned or the window still creeps down a few pixels */
   html:has(body.talk-fixed), body.talk-fixed { overflow: hidden; height: 100%; }
   body.talk-fixed footer { display: none; }
+}
+
+/* ── The page carries no section heading of its own. "Talk to Gwen" and its
+   rule, plus a section's usual padding, were taking the top fifth of the
+   window to say what the page already says. The label stays for screen
+   readers; the room goes to the conversation. ─────────────────────────── */
+#page-talk section { padding-block: clamp(.9rem, 2.2vw, 1.8rem); }
+#page-talk .section-header {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* With that room back, everything on a wide screen can be read from
+   further away - which is the point of a page you talk to. */
+@media (min-width: 1250px) and (min-height: 600px) {
+  .talk .personal-intro { font-size: 1rem; max-width: 100ch; margin-bottom: .9rem; }
+  .talk-stage { gap: 2rem; }
+  .talk-orbwrap { max-height: 520px; }
+  .talk-langs button { font-size: .9rem; padding: .42rem 1rem; }
+  .talk-suggest button { font-size: .9rem; padding: .5rem 1.05rem; }
+  .talk-status { font-size: 1.22rem; }
+  .talk-end { font-size: .92rem; padding: .48rem 1.3rem; }
+  .talk-mode, .talk-wake { font-size: .82rem; padding: .36rem .95rem; }
+  .talk-hint { font-size: .86rem; }
+  .talk-msg { font-size: 1.04rem; padding: .65rem 1rem; }
+  .talk-log { padding: 1.15rem; gap: .65rem; }
+  .talk-files-head { font-size: .74rem; }
+  .talk-card { padding: .85rem 1.05rem; }
+  .talk-card-eyebrow { font-size: .64rem; }
+  .talk-card-title { font-size: 1.06rem; }
+  .talk-card-text { font-size: .88rem; }
+  .talk-card-go { font-size: .8rem; }
+  .talk-shots-frame img { height: clamp(180px, 34vh, 360px); }
+  .talk-files-list.many .talk-shots-frame img { height: clamp(120px, 17vh, 175px); }
+  .talk-contact { font-size: .95rem; }
 }
 
 
