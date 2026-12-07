@@ -33,6 +33,28 @@
 }
 .talk-wake[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), .55); color: var(--gold); }
 .talk-wake[hidden] { display: none; }
+.talk-modes { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
+.talk-mode {
+  font: inherit; font-size: .74rem; padding: .3rem .8rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text-muted);
+}
+.talk-mode:hover { border-color: rgba(var(--accent-rgb), .5); color: var(--text-soft); }
+.talk-mode[aria-pressed="true"] { border-color: rgba(var(--accent2-rgb), .7); color: var(--teal); background: rgba(var(--accent2-rgb), .1); }
+
+/* A card for anything Gwen mentions that has a page of its own. */
+.talk-card {
+  display: flex; flex-direction: column; gap: .18rem;
+  margin: .2rem 0; padding: .7rem .9rem; border-radius: 14px; text-decoration: none;
+  border: 1px solid rgba(var(--accent2-rgb), .45);
+  background: linear-gradient(135deg, rgba(var(--accent2-rgb), .12), rgba(var(--accent-rgb), .05));
+  animation: talk-card-in .45s ease both;
+}
+.talk-card:hover { border-color: rgba(var(--accent2-rgb), .8); }
+@keyframes talk-card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.talk-card-eyebrow { font-size: .58rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--teal); }
+.talk-card-title { font-size: .95rem; color: var(--text); font-weight: 500; }
+.talk-card-text { font-size: .8rem; color: var(--text-soft); line-height: 1.5; }
+.talk-card-go { align-self: flex-end; font-size: .72rem; color: var(--gold); }
 
 .talk-suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; max-width: 640px; }
 .talk-suggest button {
@@ -99,7 +121,16 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
 .gl-on .talk-gl { opacity: 0; transition: opacity .65s linear, filter .8s ease, transform .8s ease; }
 .gl-on[data-ph="rise"] .talk-gl, .gl-on[data-ph="listening"] .talk-gl, .gl-on[data-ph="speaking"] .talk-gl { opacity: 1; }
 .talk-art[data-ph="listening"] .talk-gl { filter: brightness(1.04); }
-.talk-art[data-ph="speaking"] .talk-gl { filter: brightness(1.12) saturate(1.1); transform: translateY(-50%) scale(1.045); }
+.talk-art[data-ph="speaking"] .talk-gl {
+  filter: brightness(calc(1.1 + var(--lvl, 0) * .22)) saturate(calc(1.08 + var(--lvl, 0) * .12));
+  transform: translateY(-50%) scale(calc(1.03 + var(--lvl, 0) * .05));
+  transition: filter .12s linear, transform .12s ease-out;
+}
+.talk-art[data-ph="speaking"] .talk-glow {
+  opacity: calc(.8 + var(--lvl, 0) * .35);
+  transform: scale(calc(1.06 + var(--lvl, 0) * .14));
+  transition: opacity .12s linear, transform .18s ease-out;
+}
 .talk-dust.on { opacity: 1; }
 .talk-flare {
   inset: -20%; border-radius: 50%; opacity: 0; transform: scale(.55);

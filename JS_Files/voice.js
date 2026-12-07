@@ -28,7 +28,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
-    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), status: $('talkStatus'), hint: $('talkHint'),
+    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
@@ -43,6 +43,8 @@
   var micCtx = null, micStream = null, micNode = null, outCtx = null, outGain = null, outAnalyser = null;
   var nextPlay = 0, playing = new Set(), micLevel = 0;
   var curUser = null, curBot = null, pendingTools = 0, sdk = null, byeTimer = 0;
+  var freqBins = new Uint8Array(128), botSaid = '', interviewMode = false;
+  try { interviewMode = localStorage.getItem('gwen-mode') === 'interview'; } catch (e) {}
 
   /* ---------------------------------------------------------------- UI */
   var STATUS = {
@@ -119,10 +121,20 @@
       return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; });
     });
   }
+  function logTurn(question, answer) {
+    if (!question || !question.trim()) return;
+    try {
+      fetch(BACKEND + '/voice/log', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ question: question.slice(0, 500), answer: (answer || '').slice(0, 1500), lang: spoken || lang })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
   function getToken(failedToken) {
     return getJSON(BACKEND + '/voice/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang: lang, failed_token: failedToken || null })
+      body: JSON.stringify({ lang: lang, mode: interviewMode ? 'interview' : '', failed_token: failedToken || null })
     });
   }
 
@@ -204,6 +216,43 @@
     });
   }
 
+  /* ---------------------------------------------------------------- cards
+     As Gwen talks, anything she mentions that has a page of its own appears
+     as a card in the transcript, so a visitor can click through instead of
+     only hearing about it. The list lives in JSON_Files/voice-cards.json. */
+  var CARDS = [], cardsShown = {};
+  fetch('JSON_Files/voice-cards.json?v=20261207').then(function (r) { return r.json(); })
+    .then(function (j) { CARDS = (j && j.cards) || []; }).catch(function () {});
+
+  function cardFor(text) {
+    var t = ' ' + text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    for (var i = 0; i < CARDS.length; i++) {
+      var c = CARDS[i];
+      if (cardsShown[c.id]) continue;
+      var all = (c.match || []).length > 0 &&
+        (c.match || []).every(function (w) { return t.indexOf(w.toLowerCase()) >= 0; });
+      var any = (c.also || []).some(function (w) { return t.indexOf(w.toLowerCase()) >= 0; });
+      if (all || any) return c;
+    }
+    return null;
+  }
+  function showCard(c) {
+    if (!c || cardsShown[c.id]) return;
+    cardsShown[c.id] = true;
+    var a = document.createElement('a');
+    a.className = 'talk-card';
+    a.href = c.link || '#talk';
+    a.innerHTML = '';
+    var eb = document.createElement('span'); eb.className = 'talk-card-eyebrow'; eb.textContent = c.eyebrow || '';
+    var ti = document.createElement('strong'); ti.className = 'talk-card-title'; ti.textContent = c.title || '';
+    var tx = document.createElement('span'); tx.className = 'talk-card-text'; tx.textContent = c.text || '';
+    var go = document.createElement('span'); go.className = 'talk-card-go'; go.textContent = 'Open \u2192';
+    a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
+    els.log.appendChild(a);
+    els.log.hidden = false;
+    els.log.scrollTop = els.log.scrollHeight;
+  }
+
   /* ------------------------------------------------- which language is this?
      Gemini's own guess is unreliable for Indian-accented speech (it hears Hindi
      where Tamil was spoken), so the visitor's transcript decides instead: the
@@ -245,10 +294,13 @@
       markReady();
       if (sc.interrupted) { stopPlayback(); curBot = null; if (state === 'speaking') setState('listening'); }
       if (sc.inputTranscription && sc.inputTranscription.text) { addText('user', sc.inputTranscription.text); follow(sc.inputTranscription.text); maybeBye(sc.inputTranscription.text); }
-      if (sc.outputTranscription && sc.outputTranscription.text) addText('bot', sc.outputTranscription.text);
+      if (sc.outputTranscription && sc.outputTranscription.text) { addText('bot', sc.outputTranscription.text); botSaid += ' ' + sc.outputTranscription.text; }
       var parts = sc.modelTurn && sc.modelTurn.parts;
       if (parts) parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
-      if (sc.turnComplete) { heard = ''; dedupe(); curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
+      if (sc.turnComplete) {
+        dedupe();
+        if (botSaid.trim()) { showCard(cardFor(botSaid)); logTurn(heard, botSaid); }
+        botSaid = ''; heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
     if (m.goAway) { finish('The conversation is wrapping up. Tap the orb to start another.'); }
@@ -287,6 +339,7 @@
     job.then(function (j) {
       var text = j.result || 'No relevant information found.';
       if (call.name === 'get_contact_info') showContact(text);
+      else showCard(cardFor(String(args.query || '') + ' ' + text));
       return text;
     }).catch(function () { return 'The lookup failed. Suggest emailing anchana.techie@gmail.com.'; })
       .then(function (text) {
@@ -387,7 +440,7 @@
      the browser asks for the microphone in the usual way. */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var wake = null, wakeWanted = false, wakeFails = 0, wakeOff = false;
-  var wakeLastHeard = 0, wakeWatch = 0, wakeSaid = '';
+  var wakeLastHeard = 0, wakeWatch = 0, wakeSaid = '', wakeEcho = 0;
   try { wakeOff = localStorage.getItem('gwen-wake') === 'off'; } catch (e) {}
   // Chrome rarely hears "Gwen" cleanly, so near-misses count. A bare "when" or
   // "glen" only counts when a greeting comes first, or it would fire on anything.
@@ -410,11 +463,17 @@
     var r;
     try { r = new SR(); } catch (e) { return; }
     r.continuous = true; r.interimResults = true; r.lang = 'en-IN';
+    r.onstart = function () { wakeHint(true, 'Listening for \u201cHey Gwen\u201d\u2026'); setTimeout(function () { if (wakeWanted && wakeSaid.indexOf('Listening for') === 0) wakeHint(true); }, 1800); };
     r.onresult = function (e) {
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var t = e.results[i][0].transcript;
         wakeLastHeard = Date.now();
-        if (wakeSaid && wakeSaid !== WAKE_READY) wakeHint(true);      // it can hear again
+        if (e.results[i].isFinal || t.length > 6) {
+          clearTimeout(wakeEcho);
+          wakeHint(true, '\u201c' + t.trim().slice(0, 48) + '\u201d');
+          wakeEcho = setTimeout(function () { if (wakeWanted) wakeHint(true); }, 2500);
+        }
+
         if (window.console && console.debug) console.debug('[Gwen] heard:', t);
         if (heard(t)) { stopWake(); start(); return; }
       }
@@ -448,7 +507,7 @@
     } catch (e) {}
   }
   function stopWake() {
-    wakeWanted = false; clearInterval(wakeWatch); wakeWatch = 0; wakeHint(false);
+    wakeWanted = false; clearInterval(wakeWatch); wakeWatch = 0; clearTimeout(wakeEcho); wakeHint(false);
     if (wake) { var r = wake; wake = null; try { r.onend = null; r.stop(); } catch (e) {} }
   }
   function armWake() {
@@ -459,6 +518,19 @@
       if (p.state === 'granted') startWake();
       p.onchange = function () { if (p.state === 'granted') startWake(); else stopWake(); };
     }).catch(function () {});
+  }
+
+  if (els.interview) {
+    els.interview.setAttribute('aria-pressed', String(interviewMode));
+    els.interview.addEventListener('click', function () {
+      interviewMode = !interviewMode;
+      els.interview.setAttribute('aria-pressed', String(interviewMode));
+      try { localStorage.setItem('gwen-mode', interviewMode ? 'interview' : ''); } catch (e) {}
+      els.hint.textContent = interviewMode
+        ? 'Interview mode: Gwen will ask what role you\u2019re hiring for, then answer for it.'
+        : '';
+      if (state !== 'idle' && state !== 'ended' && state !== 'error') finish('Interview mode ' + (interviewMode ? 'on' : 'off') + '. Tap the fire to start again.');
+    });
   }
 
   if (els.wake) els.wake.addEventListener('click', function () {
@@ -475,7 +547,7 @@
       return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
     }
     stopWake();
-    retries = 0; spoken = ''; heard = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
+    retries = 0; spoken = ''; heard = ''; botSaid = ''; cardsShown = {}; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -493,7 +565,9 @@
       return openSession(info).then(function (s) {
         session = s;
         setTimeout(function () { if (session === s && !ready) markReady(); }, 1500);   // some versions send no setup message
-        try { s.sendRealtimeInput({ text: 'A visitor just opened the voice chat. In ONE short English sentence: say you are Gwen, Anchana\u2019s assistant, mention they can also speak Tamil, Hindi, French or Japanese, and invite a question.' }); } catch (e) {}
+        try { s.sendRealtimeInput({ text: (interviewMode
+          ? 'A visitor who is hiring just opened the voice chat. In ONE short English sentence: say you are Gwen, Anchana\u2019s assistant, and ask what role they are hiring for.'
+          : 'A visitor just opened the voice chat. In ONE short English sentence: say you are Gwen, Anchana\u2019s assistant, mention they can also speak Tamil, Hindi, French or Japanese, and invite a question.') }); } catch (e) {}
       });
     }).catch(function (err) {
       var name = err && err.name;
@@ -567,6 +641,22 @@
   }).catch(function () {});
 
   if (window.TalkPhoenix) window.TalkPhoenix.mount(els.art);
+
+  // the phoenix breathes with whoever is talking
+  (function levelLoop() {
+    requestAnimationFrame(levelLoop);
+    if (!window.TalkPhoenix || !window.TalkPhoenix.setLevel) return;
+    var v = 0;
+    if (state === 'speaking' && outAnalyser) {
+      outAnalyser.getByteFrequencyData(freqBins);
+      var sum = 0;
+      for (var i = 0; i < 28; i++) sum += freqBins[i];
+      v = Math.min(1, sum / 28 / 135);
+    } else if (state === 'listening' || state === 'thinking') {
+      v = micLevel * 0.55;
+    }
+    window.TalkPhoenix.setLevel(v);
+  })();
   fitPage(page.classList.contains('active'));
   setState('idle');
   armWake();

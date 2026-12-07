@@ -172,6 +172,12 @@ A page before **What's New** where visitors talk to a Gemini Live assistant (Eng
 
 **"Hey Gwen" (toggle under the orb):** where the browser already has microphone permission — after a first conversation, or on a return visit — the page listens for the wake word with the browser's own speech recognition and starts the call when it hears it, with a line under the orb saying the mic is on. Where permission hasn't been given it stays silent and the visitor taps. Chrome, Edge and Safari only; Firefox falls back to tapping. A "Wake word on/off" button under the orb turns it off and releases the microphone; the choice is remembered per browser. Chrome's recogniser streams that audio to Google and keeps the tab's recording indicator lit, which is why the switch exists. Transcripts and wake-listener errors are logged with `console.debug` for troubleshooting.
 
+**Cards:** while Gwen talks, anything she mentions that has a page of its own appears as a card in the transcript. The list lives in `JSON_Files/voice-cards.json` — each card has `match` (all words must appear) or `also` (any phrase), plus a title, a line of text and a link. Add to it freely; nothing else needs changing.
+
+**Interview mode:** a toggle under the orb. Gwen opens by asking what role the visitor is hiring for, then leads with the work that fits it, names the closest projects, and says plainly where Anchana has less experience.
+
+**What visitors ask:** every voice turn is logged through the same path as the text chat, tagged `[voice <lang>]`, so it lands in `logs/chat_logs.csv` and the Google Sheet. Download it at `/admin/chat-logs?key=ADMIN_KEY`.
+
 **Languages:** Auto by default — the assistant follows whichever language the visitor speaks and switches with them mid-conversation. It doesn't rely on Gemini's own guess (which hears Hindi for Tamil): `JS_Files/voice.js` reads the visitor's own transcript, decides the language from the script (Tamil, Devanagari, Japanese) or from a word list for romanised Tamil and French, and steers the live session. Picking a chip instead pins that language with a BCP-47 code (`ta-IN`, `hi-IN`, `fr-FR`, `ja-JP`, `en-US`) and turns the following off. Either way the conversation is never restarted.
 
 **Key rotation:** sessions are spread over the keys (max 2 at once per key). A key that errors is rested (5 min, doubling up to 6 h; auth errors 6 h) and the next key is used. If a session drops in its first seconds, the page asks for a new token and retries on another key.

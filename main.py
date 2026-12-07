@@ -650,6 +650,8 @@ voice.register(
     app,
     search_fn=lambda q: search_portfolio(q, top_k=4),
     contact_fn=get_contact_info,
+    log_fn=log_chat_interaction,
+    ip_fn=get_client_ip,
 )
 
 

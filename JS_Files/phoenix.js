@@ -14,6 +14,7 @@
   var root, glow, flameC, fctx, vRise, vHover, dustC, dctx, flare, glC, gl, glProg, glTex;
   var state = 'idle', risen = false, rising = false, pending = '', loaded = false, dusting = false;
   var heat = 0, heatTo = 0, ft = 0, last = 0, riseTimer = 0;
+  var level = 0, levelTo = 0;          // how loudly Gwen is speaking, 0..1
   var sized = false;
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -109,17 +110,26 @@
     gl.bindTexture(gl.TEXTURE_2D, glTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v);
-    gl.uniform1f(gl.getUniformLocation(glProg, 'g'), state === 'speaking' ? 1.3 : 1.0);
+    var gain = (state === 'speaking' ? 1.18 : 1.0) + level * 0.45;
+    gl.uniform1f(gl.getUniformLocation(glProg, 'g'), gain);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+
+  function setLevel(v) { levelTo = v > 1 ? 1 : (v < 0 ? 0 : v); }
 
   function loop(now) {
     requestAnimationFrame(loop);
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    level += (levelTo - level) * Math.min(1, dt * 14);
+    if (reduce) level = 0;
+    // the whole bird breathes with the voice: brighter and a touch larger on a
+    // loud syllable, settling back between words
+    root.style.setProperty('--lvl', level.toFixed(3));
     if (!sized || flameC.width < 8) size();
     heat += (heatTo - heat) * Math.min(1, dt * 2.2);
+    if (state === 'idle' || state === 'connecting') levelTo *= 0.9;
     if (!reduce) ft += dt * (0.85 + heat * 0.5);
-    if (window.drawFlame && flameC.width) window.drawFlame(fctx, flameC.width, flameC.height, ft, heat);
+    if (window.drawFlame && flameC.width) window.drawFlame(fctx, flameC.width, flameC.height, ft, Math.min(1, heat + level * 0.5));
     drawBird();
   }
 
@@ -171,7 +181,7 @@
     state = s; cls(s);
 
     if (s === 'idle') {
-      risen = false; rising = false; pending = ''; heatTo = 0; show(null);
+      risen = false; rising = false; pending = ''; heatTo = 0; levelTo = 0; show(null);
       vRise.pause(); vHover.pause(); try { vHover.currentTime = 0; } catch (e) {}
       return;
     }
@@ -273,5 +283,5 @@
     })(performance.now());
   }
 
-  window.TalkPhoenix = { mount: mount, setState: setState, load: load };
+  window.TalkPhoenix = { mount: mount, setState: setState, load: load, setLevel: setLevel };
 })();

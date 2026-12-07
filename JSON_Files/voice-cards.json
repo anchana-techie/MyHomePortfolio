@@ -1,0 +1,77 @@
+{
+  "_comment": "Cards Gwen shows while she talks. 'match' is a list of lower-case words or phrases to look for in what she says; the first card whose words all appear wins. Edit freely — titles and links are yours.",
+  "cards": [
+    {
+      "id": "ssrs",
+      "match": ["ssrs"],
+      "also": ["databricks migration", "report migration"],
+      "eyebrow": "Experience",
+      "title": "SSRS to Databricks migration",
+      "text": "Hundreds of legacy SSRS reports moved onto Databricks, with the models and dashboards rebuilt around them.",
+      "link": "#projects"
+    },
+    {
+      "id": "hackathon",
+      "match": ["hackathon"],
+      "also": ["nasscom", "knowledge copilot", "core i7"],
+      "eyebrow": "Achievement",
+      "title": "Nasscom Agentic AI Hackathon — third place",
+      "text": "Team Core I7 built a secure Enterprise Knowledge Copilot on a nine-stage, access-aware RAG pipeline.",
+      "link": "#achievements"
+    },
+    {
+      "id": "powerbi",
+      "match": ["power bi"],
+      "also": ["dashboard", "dax"],
+      "eyebrow": "Experience",
+      "title": "Power BI dashboards",
+      "text": "Portfolio at Risk, Agent Productivity, Claims and Insurance dashboards, with the DAX models behind them.",
+      "link": "#projects"
+    },
+    {
+      "id": "databricks-cert",
+      "match": ["certified", "databricks"],
+      "also": ["certification", "data engineer associate"],
+      "eyebrow": "Certification",
+      "title": "Databricks Certified Data Engineer Associate",
+      "text": "The certification behind the migration and pipeline work.",
+      "link": "#education"
+    },
+    {
+      "id": "personal",
+      "match": ["game hub"],
+      "also": ["life tracker", "personal project", "side project"],
+      "eyebrow": "Personal projects",
+      "title": "Game Hub and Life Tracker",
+      "text": "A multiplayer party-games web app, and a tracker built over a Google Sheet.",
+      "link": "#personal-projects"
+    },
+    {
+      "id": "csr",
+      "match": ["csr"],
+      "also": ["tree plantation", "volunteer", "breakfast drive"],
+      "eyebrow": "Beyond work",
+      "title": "CSR work",
+      "text": "Tree plantation drives, breakfast drives and education kits.",
+      "link": "#csr"
+    },
+    {
+      "id": "resume",
+      "match": ["resume"],
+      "also": ["cv", "curriculum vitae"],
+      "eyebrow": "Resume",
+      "title": "Download her resume",
+      "text": "The full history, in one page.",
+      "link": "#resume"
+    },
+    {
+      "id": "skills",
+      "match": ["skills"],
+      "also": ["python", "sql", "dbt", "azure devops", "etl"],
+      "eyebrow": "Skills",
+      "title": "Skills and tools",
+      "text": "Power BI, Azure Databricks, DBT, ETL pipelines, Python, SQL and CI/CD on Azure DevOps.",
+      "link": "#skills"
+    }
+  ]
+}

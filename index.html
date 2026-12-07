@@ -51,7 +51,7 @@
   <link rel="stylesheet" href="CSS_Files/education.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/carousel.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/media.css?v=20261201" />
-  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261205f" />
+  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261207" />
   <link rel="stylesheet" href="CSS_Files/csr.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/stick-story.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/footer.css?v=20261124-3" />
@@ -363,7 +363,10 @@
           </div>
           <p class="talk-status" id="talkStatus" role="status" aria-live="polite"></p>
           <button type="button" class="talk-end" id="talkEnd" hidden>End conversation</button>
-          <button type="button" class="talk-wake" id="talkWake" aria-pressed="false" hidden>🎙 Wake word off</button>
+          <div class="talk-modes">
+            <button type="button" class="talk-mode" id="talkInterview" aria-pressed="false">💼 Interview mode</button>
+            <button type="button" class="talk-wake" id="talkWake" aria-pressed="false" hidden>🎙 Wake word off</button>
+          </div>
           <p class="talk-hint" id="talkHint"></p>
           </div><!-- /talk-side -->
 
@@ -2785,7 +2788,7 @@
 </script>
 <script src="JS_Files/flame.js?v=20261205"></script>
 <script src="JS_Files/phoenix.js?v=20261205b"></script>
-<script src="JS_Files/voice.js?v=20261206"></script>
+<script src="JS_Files/voice.js?v=20261207"></script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
 </html>
