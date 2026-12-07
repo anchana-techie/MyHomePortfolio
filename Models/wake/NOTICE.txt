@@ -1,0 +1,10 @@
+The three .onnx files in this folder are from openWakeWord
+(https://github.com/dscripka/openWakeWord) by David Scripka, released under
+the Apache License 2.0, taken from release v0.5.1.
+
+  melspectrogram.onnx    audio -> mel frames
+  embedding_model.onnx   mel frames -> embeddings
+  hey_mycroft_v0.1.onnx  embeddings -> "hey mycroft" score
+
+To use a different phrase, train a model with openWakeWord's notebook and
+drop the .onnx file here; see the README for the steps.

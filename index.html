@@ -51,7 +51,7 @@
   <link rel="stylesheet" href="CSS_Files/education.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/carousel.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/media.css?v=20261201" />
-  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261207" />
+  <link rel="stylesheet" href="CSS_Files/talk.css?v=20261207c" />
   <link rel="stylesheet" href="CSS_Files/csr.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/stick-story.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/footer.css?v=20261124-3" />
@@ -348,6 +348,12 @@
       <div class="talk" id="talkRoot" data-state="idle" data-sdk="https://esm.run/@google/genai">
         <p class="personal-intro">Skip the reading. Meet <strong>Gwen</strong>, my voice assistant &ndash; ask her about my work, projects and skills <em>out loud</em>, in English, Tamil, Hindi, French or Japanese. She follows whichever language you speak, you can interrupt her anytime, and saying goodbye ends the chat.</p>
         <div class="talk-stage" id="talkStage">
+          <aside class="talk-files" id="talkFiles">
+            <h3 class="talk-files-head">Mentioned</h3>
+            <div class="talk-files-list" id="talkCards"></div>
+            <p class="talk-files-empty" id="talkFilesEmpty">Links to whatever Gwen brings up will collect here.</p>
+          </aside>
+
           <div class="talk-side">
           <div class="talk-langs" id="talkLangs" role="group" aria-label="Language">
             <button type="button" data-lang="auto" aria-pressed="true">Auto</button>
@@ -2786,9 +2792,10 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) hide(); });
   })();
 </script>
+<script src="JS_Files/wake.js?v=20261207"></script>
 <script src="JS_Files/flame.js?v=20261205"></script>
 <script src="JS_Files/phoenix.js?v=20261205b"></script>
-<script src="JS_Files/voice.js?v=20261207d"></script>
+<script src="JS_Files/voice.js?v=20261207f"></script>
 <script src="JS_Files/day-story.js?v=20261124-3"></script>
 </body>
 </html>

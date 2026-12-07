@@ -170,7 +170,16 @@ A page before **What's New** where visitors talk to a Gemini Live assistant (Eng
 
 **Gwen:** the assistant is named Gwen and introduces herself. She ends the conversation herself through an `end_call` tool when the visitor says goodbye in any language, backed by a short list of unmistakable farewells in `JS_Files/voice.js`.
 
-**"Hey Gwen" (toggle under the orb):** where the browser already has microphone permission — after a first conversation, or on a return visit — the page listens for the wake word with the browser's own speech recognition and starts the call when it hears it, with a line under the orb saying the mic is on. Where permission hasn't been given it stays silent and the visitor taps. Chrome, Edge and Safari only; Firefox falls back to tapping. A "Wake word on/off" button under the orb turns it off and releases the microphone; the choice is remembered per browser. Chrome's recogniser streams that audio to Google and keeps the tab's recording indicator lit, which is why the switch exists. Transcripts and wake-listener errors are logged with `console.debug` for troubleshooting.
+**"Hey Gwen" (toggle under the orb):** the wake word runs entirely on the visitor's device through `JS_Files/wake.js`, using three ONNX models from [openWakeWord](https://github.com/dscripka/openWakeWord) in `Models/wake/` (Apache-2.0, see the NOTICE there). The microphone is read, turned into mel frames, embedded and scored in the browser — no audio, transcript or score leaves the machine, and nothing is sent anywhere until it fires. It is **off until switched on**, and the choice is remembered per browser. Switching it on downloads about 3.3MB of models plus the ONNX runtime from a CDN; nothing is fetched while it is off. Threshold 0.5, 3-second cooldown, and the orb can always be tapped instead.
+
+It currently listens for the pretrained phrase **"Hey Mycroft"**. To change it to "Hey Gwen":
+
+1. Open openWakeWord's automatic training notebook: <https://colab.research.google.com/drive/1q1oe2zOyZp7UsB3jJiQ1IFn8z5YfjwEb> (linked from their README). A free Colab GPU runtime is enough; it takes roughly an hour.
+2. Set the target phrase to `hey gwen` and run the notebook through. It synthesises the training clips itself — you don't record anything.
+3. Download the exported `hey_gwen.onnx` and drop it into `Models/wake/`.
+4. In `JS_Files/voice.js` change `WAKE_MODEL` to `'hey_gwen.onnx'` and `WAKE_PHRASE` to `'Hey Gwen'`. Nothing else changes.
+
+**Tuning and testing it:** add `?wake=debug` to the page URL and the line under the orb shows the live score. Say the phrase twenty times and count how many fire (misses), then leave it running through ten minutes of ordinary talk and count any that fire on their own (false triggers). Raise the threshold if it fires by itself, lower it if it misses. 0.5 is a sensible start.
 
 **Cards:** while Gwen talks, anything she mentions that has a page of its own appears as a card in the transcript. The list lives in `JSON_Files/voice-cards.json` — each card has `match` (all words must appear) or `also` (any phrase), plus a title, a line of text and a link. Add to it freely; nothing else needs changing.
 

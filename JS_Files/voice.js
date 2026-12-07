@@ -28,7 +28,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
-    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
+    orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), cards: $('talkCards'), interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
     stage: $('talkStage'), openChat: $('talkOpenChat'), end: $('talkEnd')
@@ -43,7 +43,7 @@
   var micCtx = null, micStream = null, micNode = null, outCtx = null, outGain = null, outAnalyser = null;
   var nextPlay = 0, playing = new Set(), micLevel = 0;
   var curUser = null, curBot = null, pendingTools = 0, sdk = null, byeTimer = 0;
-  var freqBins = new Uint8Array(128), botSaid = '', interviewMode = false;
+  var freqBins = new Uint8Array(128), botSaid = '', turnText = '', interviewMode = false;
   try { interviewMode = localStorage.getItem('gwen-mode') === 'interview'; } catch (e) {}
 
   /* ---------------------------------------------------------------- UI */
@@ -81,22 +81,54 @@
   }
   function addText(which, text) {
     if (!text) return;
-    if (which === 'user') { curBot = null; if (!curUser) curUser = bubble('user', ''); curUser.textContent += text; }
-    else { curUser = null; if (!curBot) curBot = bubble('bot', ''); curBot.textContent += text; }
+    if (which === 'user') {
+      curBot = null; if (!curUser) curUser = bubble('user', '');
+      curUser.textContent += text;
+    } else {
+      curUser = null; if (!curBot) { curBot = bubble('bot', ''); turnText = ''; }
+      // Gemini sends the transcript in pieces and sometimes repeats the whole
+      // utterance at the end, occasionally reworded. Take only what is new.
+      var add = String(text);
+      if (turnText && turnText.indexOf(add.trim()) >= 0 && add.trim().length > 12) add = '';
+      else if (add.indexOf(turnText) === 0 && turnText) add = add.slice(turnText.length);
+      turnText += add;
+      curBot.textContent = tidy(turnText);
+    }
     els.log.scrollTop = els.log.scrollHeight;
   }
-  // Gemini sometimes repeats a reply's transcript as one final chunk, which would
+
+  function words(t) { return t.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f\u0900-\u0fff\u3040-\u9fff\s]/g, ' ').split(/\s+/).filter(Boolean); }
+  function overlap(a, b) {
+    var wa = words(a), wb = words(b);
+    if (!wa.length || !wb.length) return 0;
+    var seen = {}, hit = 0;
+    wa.forEach(function (w) { seen[w] = (seen[w] || 0) + 1; });
+    wb.forEach(function (w) { if (seen[w]) { seen[w]--; hit++; } });
+    return hit / Math.max(wa.length, wb.length);
+  }
+  // one turn, minus any sentence that merely repeats an earlier one
+  function tidy(t) {
+    var parts = String(t).split(/(?<=[.!?\u3002\uff01\uff1f])\s+/), out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i].trim();
+      if (!p) continue;
+      var dup = out.some(function (q) { return overlap(q, p) > 0.72; });
+      if (!dup) out.push(p);
+    }
+    return out.join(' ');
+  }  // Gemini sometimes repeats a reply's transcript as one final chunk, which would
   // show the same sentence twice. If the last two replies overlap, keep the longer.
+  // and if a whole reply comes round twice as two bubbles, keep the fuller one
   function dedupe() {
     var msgs = els.log.querySelectorAll('.talk-bot');
     if (msgs.length < 2) return;
     var a = msgs[msgs.length - 2], b = msgs[msgs.length - 1];
     var ta = a.textContent.trim(), tb = b.textContent.trim();
     if (!ta || !tb) return;
-    if (ta.indexOf(tb) === 0) { b.remove(); if (curBot === b) curBot = a; }
-    else if (tb.indexOf(ta) === 0) { a.remove(); }
+    if (overlap(ta, tb) < 0.72) return;
+    if (tb.length >= ta.length) { a.remove(); }
+    else { b.remove(); if (curBot === b) curBot = a; }
   }
-
   function showContact(text) {
     els.contact.hidden = false;
     var lines = String(text || '').split('\n').filter(Boolean);
@@ -248,9 +280,10 @@
     var tx = document.createElement('span'); tx.className = 'talk-card-text'; tx.textContent = c.text || '';
     var go = document.createElement('span'); go.className = 'talk-card-go'; go.textContent = 'Open \u2192';
     a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
-    els.log.appendChild(a);
-    els.log.hidden = false;
-    els.log.scrollTop = els.log.scrollHeight;
+    var host = els.cards || els.log;
+    host.appendChild(a);
+    if (host === els.log) { els.log.hidden = false; els.log.scrollTop = els.log.scrollHeight; }
+    else host.scrollTop = host.scrollHeight;
   }
 
   /* ------------------------------------------------- which language is this?
@@ -300,7 +333,7 @@
       if (sc.turnComplete) {
         dedupe();
         if (botSaid.trim()) { showCard(cardFor(botSaid)); logTurn(heard, botSaid); }
-        botSaid = ''; heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
+        botSaid = ''; turnText = ''; heard = ''; curBot = null; curUser = null; if (!playing.size && !pendingTools && state !== 'ended') setState('listening'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) m.toolCall.functionCalls.forEach(runTool);
     if (m.goAway) { finish('The conversation is wrapping up. Tap the orb to start another.'); }
@@ -434,117 +467,53 @@
   function finish(msg) { teardown(); setState('ended', msg); setTimeout(armWake, 900); }
 
   /* ------------------------------------------------------- "Hey Gwen" ----
-     The browser can only hear a wake word if the microphone is already on, so
-     this arms itself only where permission has been granted: after someone has
-     talked to Gwen once, or on a later visit. Otherwise the orb is tapped and
-     the browser asks for the microphone in the usual way. */
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var wake = null, wakeWanted = false, wakeFails = 0, wakeOff = false;
-  var wakeLastHeard = 0, wakeWatch = 0, wakeSaid = '', wakeEcho = 0;
-  try { wakeOff = localStorage.getItem('gwen-wake') === 'off'; } catch (e) {}
-  // Chrome mangles the name badly - "hagwan", "hey when", "gwyn", "haguan" - so
-  // this matches by shape rather than spelling: the letters g-w-vowel-n running
-  // together anywhere, or a greeting followed by a word one letter away from
-  // "gwen". The "n" guard keeps "penguin" and "language" out.
-  var WAKE_SHAPE = /(^|[^n])g[uw]{1,2}[aeiouy]n/i;
-  var WAKE_GREET = /\b(hey|hi|hello|ok|okay|hay|a|ah|yo)\b/i;
-  function near(a, b) {                       // one edit apart at most
-    if (a === b) return true;
-    if (Math.abs(a.length - b.length) > 1) return false;
-    var i = 0, j = 0, diff = 0;
-    while (i < a.length && j < b.length) {
-      if (a[i] === b[j]) { i++; j++; continue; }
-      if (++diff > 1) return false;
-      if (a.length > b.length) i++;
-      else if (a.length < b.length) j++;
-      else { i++; j++; }
-    }
-    return diff + (a.length - i) + (b.length - j) <= 1;
-  }
-  // things Chrome reports that are two edits away, allowed only after a greeting
-  var WAKE_AFTER = /\b(when|wen|glen|gwyn|queen|quinn|gwaine|gran|grin|guinn|kwan)\b/i;
-  function isWake(t) {
-    var low = String(t).toLowerCase();
-    if (WAKE_SHAPE.test(low.replace(/[^a-z]/g, ''))) return true;
-    if (!WAKE_GREET.test(low)) return false;
-    if (WAKE_AFTER.test(low)) return true;
-    var words = low.replace(/[^a-z\s]/g, ' ').split(/\s+/);
-    for (var i = 0; i < words.length; i++) {
-      if (words[i].length >= 3 && near(words[i], 'gwen')) return true;
-    }
-    return false;
-  }
-  var WAKE_READY = 'Say \u201cHey Gwen\u201d to start \u2014 your mic stays on while you\u2019re on this page.';
+     The wake word runs on the device through JS_Files/wake.js: the microphone
+     is read here, scored here, and nothing leaves the browser until it fires.
+     It is off until a visitor turns it on, and the choice is remembered. */
+  var wakeOff = true, wakeBusy = false, wakeDebug = /[?&]wake=debug/.test(location.search);
+  try { wakeOff = localStorage.getItem('gwen-wake') !== 'on'; } catch (e) {}
+  var WAKE_MODEL = 'hey_mycroft_v0.1.onnx';            // swap for your own .onnx
+  var WAKE_PHRASE = 'Hey Mycroft';
+  var WAKE_READY = 'Say \u201c' + WAKE_PHRASE + '\u201d \u2014 heard on your device only, nothing is sent anywhere.';
+
   function wakeHint(on, msg) {
-    wakeSaid = on ? (msg || WAKE_READY) : '';
-    els.hint.textContent = wakeSaid;
+    els.hint.textContent = on ? (msg || WAKE_READY) : '';
     if (els.wake) {
-      els.wake.hidden = !SR;
+      els.wake.hidden = !(window.WakeWord && window.WakeWord.available());
       els.wake.textContent = on ? '\ud83c\udf99 Wake word on' : '\ud83c\udf99 Wake word off';
       els.wake.setAttribute('aria-pressed', String(!!on));
     }
   }
   function startWake() {
-    if (!SR || wake || wakeOff || !page.classList.contains('active')) return;
+    if (wakeOff || wakeBusy || !window.WakeWord || !window.WakeWord.available()) return;
+    if (window.WakeWord.running()) return;
+    if (!page.classList.contains('active')) return;
     if (state !== 'idle' && state !== 'ended' && state !== 'error') return;
-    var r;
-    try { r = new SR(); } catch (e) { return; }
-    r.continuous = true; r.interimResults = true; r.lang = 'en-IN';
-    r.onstart = function () { wakeHint(true, 'Listening for \u201cHey Gwen\u201d\u2026'); setTimeout(function () { if (wakeWanted && wakeSaid.indexOf('Listening for') === 0) wakeHint(true); }, 1800); };
-    r.onresult = function (e) {
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        var t = e.results[i][0].transcript;
-        wakeLastHeard = Date.now();
-        if (e.results[i].isFinal || t.length > 6) {
-          clearTimeout(wakeEcho);
-          wakeHint(true, '\u201c' + t.trim().slice(0, 48) + '\u201d');
-          wakeEcho = setTimeout(function () { if (wakeWanted) wakeHint(true); }, 2500);
-        }
-
-        if (window.console && console.debug) console.debug('[Gwen] heard:', t);
-        if (isWake(t)) { wakeHint(true, 'Heard you \u2014 starting\u2026'); stopWake(); start(); return; }
-      }
-    };
-    r.onerror = function (ev) {
-      // silence and self-restarts are normal: counting them switched the
-      // listener off after a minute of quiet, which is what went wrong
-      if (ev.error === 'no-speech' || ev.error === 'aborted') return;
-      if (window.console && console.debug) console.debug('[Gwen] wake error:', ev.error);
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { wakeWanted = false; wakeHint(false); }
-      else if (ev.error === 'audio-capture') {
-        wakeHint(true, 'No microphone found \u2014 check it\u2019s plugged in and not disabled.');
-      } else if (ev.error === 'network') {
-        wakeHint(true, 'Speech recognition can\u2019t be reached right now. Tap the fire to talk instead.');
-      } else if (++wakeFails > 8) { wakeWanted = false; wakeHint(false); }
-    };
-    r.onend = function () {                       // browsers stop it every so often
-      if (wake === r) wake = null;
-      if (wakeWanted) setTimeout(startWake, 500);
-    };
-    try {
-      r.start(); wake = r; wakeWanted = true; wakeLastHeard = Date.now(); wakeHint(true);
-      // if nothing at all reaches us, say so rather than looking like it works
-      clearInterval(wakeWatch);
-      wakeWatch = setInterval(function () {
-        if (!wakeWanted || !wake) return;
-        if (Date.now() - wakeLastHeard > 22000 && wakeSaid === WAKE_READY) {
-          wakeHint(true, 'I can\u2019t hear anything \u2014 is your microphone muted? Tap the fire to talk instead.');
-        }
-      }, 4000);
-    } catch (e) {}
+    wakeBusy = true;
+    wakeHint(true, 'Getting the wake word ready\u2026');
+    window.WakeWord.start({
+      model: WAKE_MODEL,
+      threshold: 0.5,
+      cooldownMs: 3000,
+      onWake: function () { wakeHint(true, 'Heard you \u2014 starting\u2026'); stopWake(); start(); },
+      onScore: function (v) { if (wakeDebug) wakeHint(true, WAKE_PHRASE + ' score: ' + v.toFixed(3)); },
+      onError: function (err) { if (window.console) console.debug('[Gwen] wake error:', err); }
+    }).then(function () { wakeBusy = false; wakeHint(true); })
+      .catch(function (err) {
+        wakeBusy = false; wakeOff = true;
+        try { localStorage.setItem('gwen-wake', 'off'); } catch (e) {}
+        var name = err && err.name;
+        wakeHint(false);
+        els.hint.textContent = (name === 'NotAllowedError' || name === 'SecurityError')
+          ? 'The microphone was blocked, so the wake word is off. Tap the fire to talk.'
+          : 'The wake word couldn\u2019t start on this browser. Tap the fire to talk.';
+      });
   }
-  function stopWake() {
-    wakeWanted = false; clearInterval(wakeWatch); wakeWatch = 0; clearTimeout(wakeEcho); wakeHint(false);
-    if (wake) { var r = wake; wake = null; try { r.onend = null; r.stop(); } catch (e) {} }
-  }
+  function stopWake() { if (window.WakeWord) window.WakeWord.stop(); wakeBusy = false; wakeHint(false); }
   function armWake() {
-    if (els.wake) els.wake.hidden = !SR;
-    if (!SR || wakeOff || !page.classList.contains('active')) return;
-    if (!navigator.permissions || !navigator.permissions.query) return;   // Safari: after the first talk
-    navigator.permissions.query({ name: 'microphone' }).then(function (p) {
-      if (p.state === 'granted') startWake();
-      p.onchange = function () { if (p.state === 'granted') startWake(); else stopWake(); };
-    }).catch(function () {});
+    if (els.wake) els.wake.hidden = !(window.WakeWord && window.WakeWord.available());
+    if (wakeOff) { wakeHint(false); return; }
+    startWake();
   }
 
   if (els.interview) {
@@ -553,9 +522,6 @@
       interviewMode = !interviewMode;
       els.interview.setAttribute('aria-pressed', String(interviewMode));
       try { localStorage.setItem('gwen-mode', interviewMode ? 'interview' : ''); } catch (e) {}
-      els.hint.textContent = interviewMode
-        ? 'Interview mode: Gwen will ask what role you\u2019re hiring for, then answer for it.'
-        : '';
       if (state !== 'idle' && state !== 'ended' && state !== 'error') finish('Interview mode ' + (interviewMode ? 'on' : 'off') + '. Tap the fire to start again.');
     });
   }
@@ -563,8 +529,7 @@
   if (els.wake) els.wake.addEventListener('click', function () {
     wakeOff = !wakeOff;
     try { localStorage.setItem('gwen-wake', wakeOff ? 'off' : 'on'); } catch (e) {}
-    wakeFails = 0;
-    if (wakeOff) { stopWake(); wakeHint(false); } else armWake();
+    if (wakeOff) stopWake(); else startWake();
   });
 
   /* ----------------------------------------------------------------- start */
@@ -574,7 +539,8 @@
       return setState('error', 'This browser can’t do live voice. Try Chrome, Edge, Safari or Firefox, or use the text chat.');
     }
     stopWake();
-    retries = 0; spoken = ''; heard = ''; botSaid = ''; cardsShown = {}; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
+    retries = 0; spoken = ''; heard = ''; botSaid = ''; turnText = ''; cardsShown = {};
+    if (els.cards) els.cards.innerHTML = ''; els.log.innerHTML = ''; els.log.hidden = true; els.contact.hidden = true;
     setState('connecting');
     // audio contexts must be created inside the tap, or phones keep them muted
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -690,5 +656,4 @@
 
   window.talkVoice = { start: start, stop: stop, state: function () { return state; } };
   window.__detect = detect;
-  window.__isWake = isWake;   // used by the tests
 })();

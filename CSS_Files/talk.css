@@ -3,6 +3,12 @@
 .talk .personal-intro { margin-inline: auto; }
 .talk-stage { display: flex; flex-direction: column; align-items: center; gap: 1rem; margin-top: 1.6rem; }
 .talk-side, .talk-chat { display: flex; flex-direction: column; align-items: center; gap: 1rem; width: 100%; }
+.talk-files { display: none; }               /* only on a wide screen */
+.talk-files-head {
+  margin: 0; font: 600 .66rem/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-muted);
+}
+.talk-files-list { display: flex; flex-direction: column; gap: .6rem; overflow-y: auto; min-height: 0; }
+.talk-files-empty { margin: 0; font-size: .78rem; color: var(--text-muted); line-height: 1.6; }
 
 .talk-langs { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
 .talk-langs button {
@@ -159,7 +165,8 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
   .talk .personal-intro { display: none; }
 }
 @media (min-width: 950px) and (min-height: 600px) {
-  .talk { max-width: 1180px; }
+  #page-talk .wrap { max-width: min(1240px, 96vw); }
+  .talk { max-width: 100%; }
   .talk .personal-intro { max-width: 76ch; margin-bottom: .5rem; font-size: .9rem; }
   .talk-stage {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -187,3 +194,23 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
   body.talk-fixed footer { display: none; }
 }
 
+
+
+/* ── Three columns where there's room: what she mentioned on the left, the
+   phoenix in the middle, the conversation on the right. ─────────────────── */
+@media (min-width: 1250px) and (min-height: 600px) {
+  /* the site wrap caps at 1080px, which wastes the sides on this page only */
+  #page-talk .wrap { max-width: min(1560px, 96vw); }
+  .talk { max-width: 100%; }
+  .talk-stage { grid-template-columns: minmax(200px, .72fr) minmax(300px, 1.05fr) minmax(300px, 1.1fr); gap: 1.8rem; }
+  .talk-files { display: flex; flex-direction: column; gap: .7rem; min-height: 0; text-align: left; }
+  .talk-files-empty { display: block; }
+  .talk-files-list:not(:empty) + .talk-files-empty { display: none; }
+}
+@media (max-width: 1249px) {
+  /* narrower: the cards sit above the transcript so they still never scroll away */
+  .talk-files { display: block; order: -1; width: 100%; }
+  .talk-files-head, .talk-files-empty { display: none; }
+  .talk-files-list { flex-direction: row; gap: .5rem; overflow-x: auto; padding-bottom: .2rem; }
+  .talk-files-list .talk-card { min-width: 230px; }
+}
