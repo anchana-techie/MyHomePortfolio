@@ -1,5 +1,5 @@
 {
-  "_comment": "Cards Gwen shows while she talks. 'match' is a list of words that must all appear; 'also' is a list of phrases where any one is enough; what the visitor asked counts double. Only the best-scoring card for the current question is shown. Add 'doc' to open a file in a pop-up instead of jumping to a page — .pdf, .jpg or .png.",
+  "_comment": "Cards Gwen shows while she talks. 'match' = every word must appear; 'also' = any one phrase; what the visitor asked counts double and the best-scoring card wins. 'doc' opens one file in a pop-up. 'gallery' points at a JSON file: every image in it becomes a carousel in the pop-up, so adding photos to that file is enough — nothing here needs changing.",
   "cards": [
     {
       "id": "ssrs",
@@ -29,7 +29,7 @@
       "title": "Nasscom Agentic AI Hackathon — third place",
       "text": "Team Core I7 built a secure Enterprise Knowledge Copilot on a nine-stage, access-aware RAG pipeline.",
       "link": "#achievements",
-      "doc": "Achievements/nasscom-agentic-ai-2026/certificate.jpg"
+      "gallery": "JSON_Files/achievements.json"
     },
     {
       "id": "powerbi",
@@ -77,7 +77,8 @@
       "eyebrow": "Education",
       "title": "B.E. Computer Science — First Class with Distinction",
       "text": "Meenakshi Sundararajan Engineering College, CGPA 8.84, plus five course certifications.",
-      "link": "#education"
+      "link": "#education",
+      "gallery": "JSON_Files/education.json"
     },
     {
       "id": "personal",
@@ -95,6 +96,28 @@
       "link": "#personal-projects"
     },
     {
+      "id": "beyondwork",
+      "match": [
+        "beyond work"
+      ],
+      "also": [
+        "hobbies",
+        "painting",
+        "art",
+        "badminton",
+        "table tennis",
+        "sketch",
+        "craft",
+        "outside work",
+        "free time"
+      ],
+      "eyebrow": "Beyond work",
+      "title": "Art, sport and everything else",
+      "text": "Paintings, badminton and table tennis, and the rest of what she does outside work.",
+      "link": "#beyond-work",
+      "gallery": "JSON_Files/beyondwork-images.json"
+    },
+    {
       "id": "csr",
       "match": [
         "csr"
@@ -107,7 +130,8 @@
       "eyebrow": "Beyond work",
       "title": "CSR work",
       "text": "Tree plantation drives, breakfast drives and education kits.",
-      "link": "#csr"
+      "link": "#csr",
+      "gallery": "JSON_Files/csr-images.json"
     },
     {
       "id": "resume",

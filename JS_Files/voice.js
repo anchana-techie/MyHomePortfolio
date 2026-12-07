@@ -123,12 +123,17 @@
   function dedupe() {
     var msgs = els.log.querySelectorAll('.talk-bot');
     if (msgs.length < 2) return;
-    var a = msgs[msgs.length - 2], b = msgs[msgs.length - 1];
-    var ta = a.textContent.trim(), tb = b.textContent.trim();
-    if (!ta || !tb) return;
-    if (overlap(ta, tb) < 0.72) return;
-    if (tb.length >= ta.length) { a.remove(); }
-    else { b.remove(); if (curBot === b) curBot = a; }
+    var last = msgs[msgs.length - 1], tl = last.textContent.trim();
+    if (!tl) return;
+    // compare against the last few replies, not only the one before: Gemini
+    // sometimes repeats an answer a turn or two later, slightly reworded
+    for (var i = msgs.length - 2; i >= 0 && i >= msgs.length - 4; i--) {
+      var prev = msgs[i], tp = prev.textContent.trim();
+      if (!tp || overlap(tp, tl) < 0.72) continue;
+      if (tl.length >= tp.length) { prev.remove(); }
+      else { last.remove(); if (curBot === last) curBot = prev; }
+      return;
+    }
   }
   function showContact(text) {
     els.contact.hidden = false;
@@ -254,7 +259,7 @@
      as a card in the transcript, so a visitor can click through instead of
      only hearing about it. The list lives in JSON_Files/voice-cards.json. */
   var CARDS = [], cardsShown = {};
-  fetch('JSON_Files/voice-cards.json?v=20261207').then(function (r) { return r.json(); })
+  fetch('JSON_Files/voice-cards.json?v=20261207c').then(function (r) { return r.json(); })
     .then(function (j) { CARDS = (j && j.cards) || []; }).catch(function () {});
 
   // Score every card and take the best, rather than the first that matches at
@@ -290,7 +295,7 @@
     var a = document.createElement('a');
     a.className = 'talk-card';
     a.href = c.doc || c.link || '#talk';
-    if (c.doc) {
+    if (c.doc || c.gallery) {
       a.addEventListener('click', function (ev) { ev.preventDefault(); openDoc(c); });
     }
     a.innerHTML = '';
@@ -298,7 +303,7 @@
     var ti = document.createElement('strong'); ti.className = 'talk-card-title'; ti.textContent = c.title || '';
     var tx = document.createElement('span'); tx.className = 'talk-card-text'; tx.textContent = c.text || '';
     var go = document.createElement('span'); go.className = 'talk-card-go';
-    go.textContent = c.doc ? 'View \u2192' : 'Open \u2192';
+    go.textContent = (c.doc || c.gallery) ? 'View \u2192' : 'Open \u2192';
     a.appendChild(eb); a.appendChild(ti); a.appendChild(tx); a.appendChild(go);
     var host = els.cards || els.log;
     host.appendChild(a);
@@ -309,24 +314,64 @@
   // A certificate or the resume opens here rather than taking them off the page.
   function openDoc(c) {
     var box = els.docBody;
-    if (!box) { window.open(c.doc, '_blank', 'noopener'); return; }
+    if (!box) { window.open(c.doc || c.link, '_blank', 'noopener'); return; }
     box.innerHTML = '';
-    var pdf = /\.pdf($|\?)/i.test(c.doc);
-    var node;
-    if (pdf) { node = document.createElement('iframe'); node.src = c.doc + '#view=FitH'; node.title = c.title || 'Document'; }
-    else { node = document.createElement('img'); node.src = c.doc; node.alt = c.title || 'Document'; }
-    box.appendChild(node);
     els.docName.textContent = c.title || '';
-    els.docOpen.href = c.doc;
     els.doc.hidden = false;
     document.addEventListener('keydown', escDoc);
+    if (c.doc) {
+      els.docOpen.href = c.doc; els.docOpen.hidden = false;
+      var node;
+      if (/\.pdf($|\?)/i.test(c.doc)) { node = document.createElement('iframe'); node.src = c.doc + '#view=FitH'; node.title = c.title || 'Document'; }
+      else { node = document.createElement('img'); node.src = c.doc; node.alt = c.title || 'Document'; }
+      box.appendChild(node);
+      return;
+    }
+    // a gallery: every image named anywhere in that JSON file
+    els.docOpen.href = c.link || '#talk'; els.docOpen.hidden = false;
+    var wait = document.createElement('p'); wait.className = 'talk-doc-wait'; wait.textContent = 'Loading photos\u2026';
+    box.appendChild(wait);
+    fetch(c.gallery).then(function (r) { return r.text(); }).then(function (raw) {
+      var shots = (raw.match(/"[^"]+\.(?:jpg|jpeg|png|webp)"/gi) || [])
+        .map(function (q) { return q.slice(1, -1); })
+        .filter(function (v, i, arr) { return arr.indexOf(v) === i; });
+      if (!shots.length) { wait.textContent = 'No photos to show.'; return; }
+      carousel(box, shots, c.title || '');
+    }).catch(function () { wait.textContent = 'Those photos couldn\u2019t be loaded.'; });
+  }
+
+  function carousel(box, shots, title) {
+    box.innerHTML = '';
+    var i = 0;
+    var img = document.createElement('img'); img.alt = title;
+    var prev = document.createElement('button'); prev.className = 'talk-doc-nav prev'; prev.type = 'button';
+    prev.setAttribute('aria-label', 'Previous photo'); prev.textContent = '\u2039';
+    var next = document.createElement('button'); next.className = 'talk-doc-nav next'; next.type = 'button';
+    next.setAttribute('aria-label', 'Next photo'); next.textContent = '\u203a';
+    var count = document.createElement('span'); count.className = 'talk-doc-count';
+    function show(n) {
+      i = (n + shots.length) % shots.length;
+      img.src = shots[i];
+      count.textContent = (i + 1) + ' / ' + shots.length;
+      els.docOpen.href = shots[i];
+    }
+    prev.addEventListener('click', function () { show(i - 1); });
+    next.addEventListener('click', function () { show(i + 1); });
+    box.appendChild(img); box.appendChild(prev); box.appendChild(next); box.appendChild(count);
+    box.dataset.carousel = '1';
+    show(0);
+    docKeys = function (e) {
+      if (e.key === 'ArrowLeft') show(i - 1);
+      else if (e.key === 'ArrowRight') show(i + 1);
+    };
   }
   function closeDoc() {
     if (!els.doc) return;
-    els.doc.hidden = true; els.docBody.innerHTML = '';
+    els.doc.hidden = true; els.docBody.innerHTML = ''; els.docBody.removeAttribute('data-carousel'); docKeys = null;
     document.removeEventListener('keydown', escDoc);
   }
-  function escDoc(e) { if (e.key === 'Escape') closeDoc(); }
+  var docKeys = null;
+  function escDoc(e) { if (e.key === 'Escape') closeDoc(); else if (docKeys) docKeys(e); }
 
   /* ------------------------------------------------- which language is this?
      Gemini's own guess is unreliable for Indian-accented speech (it hears Hindi
