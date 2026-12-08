@@ -41,6 +41,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="CSS_Files/intro.css?v=20261208a" />
   <link rel="stylesheet" href="CSS_Files/base.css?v=20261205" />
   <link rel="stylesheet" href="CSS_Files/navigation.css?v=20261124-3" />
   <link rel="stylesheet" href="CSS_Files/hero.css?v=20261124-3" />
@@ -126,6 +127,21 @@
   </style>
 </head>
 <body>
+
+<!-- ═══ THE OPENING (CSS_Files/intro.css + JS_Files/intro.js) ═══
+     A curtain in front of a page that is already rendering, not a gate it
+     waits behind. Once per tab session, skippable, never shown to anyone
+     who has asked for less motion. -->
+<div class="intro" id="intro">
+  <video class="intro-film" id="introFilm" muted playsinline preload="auto"
+         disablepictureinpicture aria-hidden="true">
+    <source src="Animation/intro/phoenix_intro.webm?v=20261208a" type="video/webm" />
+    <source src="Animation/intro/phoenix_intro.mp4?v=20261208a" type="video/mp4" />
+  </video>
+  <p class="intro-name">Anchana Prabakaran</p>
+  <button type="button" class="intro-skip" id="introSkip" aria-label="Skip the intro">Skip</button>
+</div>
+<script src="JS_Files/intro.js?v=20261208a"></script>
 
 <!-- NAV -->
 <nav>

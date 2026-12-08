@@ -1,0 +1,91 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   The opening: a phoenix rises out of fire and flies into the header mark.
+
+   It is a curtain in front of a page that has already rendered, never a
+   gate the page waits behind, so every rule here is written so that the
+   worst case is simply not seeing it. Once per session (JS_Files/intro.js),
+   skippable, and gone entirely when the visitor asks for less motion.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.intro {
+  /* above the chat bubble, which also sits at 9999 and would otherwise
+     float over the curtain and swallow the skip button */
+  position: fixed; inset: 0; z-index: 10050;
+  display: grid; place-items: center;
+  background: #07070b;                 /* the clip's own black, both themes */
+  opacity: 1;
+  transition: opacity .55s ease;
+}
+.intro[hidden] { display: none; }
+
+.intro-film {
+  width: min(94vw, 1060px);
+  max-height: 76vh;
+  object-fit: contain;
+  /* --ix/--iy/--is are measured from the real header mark at hand-off time,
+     so the flight path ends wherever that mark actually is on this screen */
+  transform: translate(0, 0) scale(1);
+  transition: transform .85s cubic-bezier(.55, 0, .2, 1), opacity .5s ease .3s;
+}
+
+/* The name arrives as the bloom falls away and leaves with the bird. */
+.intro-name {
+  position: absolute; left: 50%; bottom: 11%;
+  transform: translateX(-50%) translateY(10px);
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(.78rem, 1.5vw, 1.05rem);
+  font-weight: 400;
+  letter-spacing: .46em;                /* the last letter's tracking is the
+                                           reason for the padding below */
+  padding-left: .46em;
+  text-transform: uppercase;
+  color: #f8eef5;
+  opacity: 0;
+  transition: opacity .6s ease, transform .6s ease;
+}
+.intro.titled .intro-name { opacity: .92; transform: translateX(-50%) translateY(0); }
+
+.intro-skip {
+  position: absolute; right: 1.4rem; bottom: 1.4rem;
+  font: 400 .76rem/1 var(--body);
+  letter-spacing: .08em;
+  padding: .42rem 1rem;
+  color: rgba(248, 238, 245, .62);
+  background: transparent;
+  border: 1px solid rgba(248, 238, 245, .2);
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0;                           /* only offered once it is worth
+                                           offering: see intro.js */
+  transition: opacity .4s ease, color .2s ease, border-color .2s ease;
+}
+.intro.asking .intro-skip { opacity: 1; }
+.intro-skip:hover { color: #fff; border-color: rgba(248, 238, 245, .5); }
+
+/* The hand-off: the scene collapses towards the header mark and the page
+   it has been standing in front of comes up underneath. */
+.intro.landing .intro-film {
+  transform: translate(var(--ix, 0), var(--iy, 0)) scale(var(--is, .05));
+  opacity: 0;
+}
+.intro.landing .intro-name { opacity: 0; transform: translateX(-50%) translateY(-14px); }
+.intro.gone { opacity: 0; pointer-events: none; }
+
+/* Nothing else floats over the opening. The class is removed on every path
+   out of intro.js, and a safety timer there removes it even if one is missed. */
+body.intro-up #pai-bubble, body.intro-up #pai-panel { opacity: 0; pointer-events: none; }
+body.intro-up #pai-bubble { transition: opacity .3s ease; }
+
+/* and the mark catches light as it arrives */
+@keyframes intro-catch {
+  0%   { filter: drop-shadow(0 0 0 rgba(var(--accent-rgb), 0)); transform: scale(1); }
+  28%  { filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), .95)); transform: scale(1.14); }
+  100% { filter: drop-shadow(0 0 0 rgba(var(--accent-rgb), 0)); transform: scale(1); }
+}
+.nav-logo-mark.caught { animation: intro-catch .9s ease-out both; }
+
+/* Asked for less motion, or no room for it: the curtain never goes up. */
+@media (prefers-reduced-motion: reduce) {
+  .intro { display: none; }
+}

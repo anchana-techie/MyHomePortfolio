@@ -146,6 +146,29 @@ Achievements/              photos for each achievement
 requirements.txt           backend packages (Render)
 ```
 
+## The opening
+
+A phoenix rises out of fire and flies into the header mark. `CSS_Files/intro.css` and `JS_Files/intro.js`, with the clip in `Animation/intro/` (1024x576, 2.83s, 899KB as webm and 1.3MB as mp4, no audio track — a splash with sound would be blocked by the browser anyway).
+
+**It is a curtain, not a gate.** The page renders behind it from the first byte; the overlay only sits on top. Every path out ends the same way, with the curtain gone: it plays once per tab session (`sessionStorage`), any key or click skips it, a Skip button appears after a second, anyone who has asked for less motion never sees it, and if the clip has not started playing within 900ms the whole thing is abandoned rather than making someone watch a black screen. A 9-second timer removes it even if something unforeseen goes wrong.
+
+The hand-off at 2.35s is the part worth knowing about. The header mark's position is measured at that moment and written into `--ix`, `--iy` and `--is`, so the film collapses onto wherever that mark actually is on this screen, and the mark catches light as it arrives. A generated exit could not do that — it does not know where the logo is.
+
+The chat bubble shares the 9999 layer, so `body.intro-up` hides it while the opening runs; that class is removed on every exit path.
+
+**Changing the clip:** keep the background pure black and the subject off the bottom-right corner, drop any audio track, and aim for under about 3 seconds. The grade and crop that produced the current one:
+
+```
+ffmpeg -i raw.mp4 -filter_complex "[0:v]trim=start_frame=4:end_frame=72,setpts=PTS-STARTPTS,\
+drawbox=x=1060:y=540:w=220:h=180:color=black:t=fill,\
+curves=all='0/0 0.07/0.0 0.5/0.53 1/1',eq=contrast=1.12:saturation=1.16:gamma=0.97,\
+scale=1178:662,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,scale=2560:1440,\
+zoompan=z='1+0.12*on/68':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,\
+fade=t=in:st=0:d=0.25[v]" -map "[v]" -an -c:v libx264 -crf 20 -preset slow out.mp4
+```
+
+The `drawbox` blanks the generator's watermark. The scale-then-pad before the zoom is what gives the push-in room to move without clipping the wings — the raw clip fills the frame from the moment the bird forms.
+
 ## Talk to Me (live voice assistant)
 
 A page before **What's New** where visitors talk to a Gemini Live assistant (English, Tamil, Hindi, French, Japanese; interruptible). Files: `voice.py` (backend), `JS_Files/voice.js`, `CSS_Files/talk.css`, page `#page-talk` in `index.html`.
