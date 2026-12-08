@@ -148,11 +148,13 @@ requirements.txt           backend packages (Render)
 
 ## The opening
 
-A phoenix rises out of fire and flies into the header mark. `CSS_Files/intro.css` and `JS_Files/intro.js`, with the clip in `Animation/intro/` (1024x576, 2.83s, 899KB as webm and 1.3MB as mp4, no audio track — a splash with sound would be blocked by the browser anyway).
+A phoenix rises out of fire and leaves through the top of frame, and what it leaves behind is the mark, her name and a line. `CSS_Files/intro.css` and `JS_Files/intro.js`, with the clip in `Animation/intro/` (1024x576, 2.83s, 899KB as webm and 1.3MB as mp4, no audio track — a splash with sound would be blocked by the browser anyway).
 
 **It is a curtain, not a gate.** The page renders behind it from the first byte; the overlay only sits on top. Every path out ends the same way, with the curtain gone: it plays once per tab session (`sessionStorage`), any key or click skips it, a Skip button appears after a second, anyone who has asked for less motion never sees it, and if the clip has not started playing within 900ms the whole thing is abandoned rather than making someone watch a black screen. A 9-second timer removes it even if something unforeseen goes wrong.
 
-The hand-off at 2.35s is the part worth knowing about. The header mark's position is measured at that moment and written into `--ix`, `--iy` and `--is`, so the film collapses onto wherever that mark actually is on this screen, and the mark catches light as it arrives. A generated exit could not do that — it does not know where the logo is.
+The run of it: skip offered at 1.0s, the card at 2.45s as the bird clears frame, the fade at 4.35s, gone at 5.15s. The card's three parts arrive a beat apart (logo, name, line) through transition delays rather than timers, and on the way out they go a third of a second ahead of the backdrop — otherwise her name in pink is still hanging over the hero's own name as the page comes up.
+
+`Images/logo-intro.png` is the nav mark recoloured into the phoenix's palette: luminance mapped through deep magenta, hot pink and a near-white tip, then quantised to 200 colours, which takes it from 147KB to 32KB with no visible loss. The original mark is untouched and still used everywhere else.
 
 The chat bubble shares the 9999 layer, so `body.intro-up` hides it while the opening runs; that class is removed on every exit path.
 

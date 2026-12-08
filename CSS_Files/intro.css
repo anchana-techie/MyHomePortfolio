@@ -18,33 +18,51 @@
 }
 .intro[hidden] { display: none; }
 
+.intro-film, .intro-card { grid-area: 1 / 1; }   /* both own the middle */
+
 .intro-film {
   width: min(94vw, 1060px);
   max-height: 76vh;
   object-fit: contain;
-  /* --ix/--iy/--is are measured from the real header mark at hand-off time,
-     so the flight path ends wherever that mark actually is on this screen */
-  transform: translate(0, 0) scale(1);
-  transition: transform .85s cubic-bezier(.55, 0, .2, 1), opacity .5s ease .3s;
+  transition: opacity .7s ease;
 }
 
-/* The name arrives as the bloom falls away and leaves with the bird. */
-.intro-name {
-  position: absolute; left: 50%; bottom: 11%;
-  transform: translateX(-50%) translateY(10px);
-  margin: 0;
-  font-family: var(--display);
-  font-size: clamp(.78rem, 1.5vw, 1.05rem);
-  font-weight: 400;
-  letter-spacing: .46em;                /* the last letter's tracking is the
-                                           reason for the padding below */
-  padding-left: .46em;
-  text-transform: uppercase;
-  color: #f8eef5;
-  opacity: 0;
-  transition: opacity .6s ease, transform .6s ease;
+/* What the phoenix leaves behind: the mark, in its own colours, and a line.
+   Each part arrives a beat after the one above it. */
+.intro-card {
+  display: flex; flex-direction: column; align-items: center; gap: .55rem;
+  text-align: center; pointer-events: none;
 }
-.intro.titled .intro-name { opacity: .92; transform: translateX(-50%) translateY(0); }
+.intro-logo, .intro-name, .intro-line {
+  opacity: 0; transform: translateY(12px);
+  transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .3, 1);
+}
+.intro-logo {
+  width: clamp(88px, 13vw, 132px); height: auto;
+  filter: drop-shadow(0 0 26px rgba(244, 114, 182, .42));
+}
+.intro-name {
+  margin: .2rem 0 0;
+  font-family: var(--display);
+  font-size: clamp(1.15rem, 2.6vw, 1.85rem);
+  font-weight: 500;
+  letter-spacing: .02em;
+  color: #f9a8d4;
+}
+.intro-line {
+  margin: 0;
+  font-family: var(--body);
+  font-size: clamp(.82rem, 1.5vw, 1rem);
+  letter-spacing: .13em;
+  color: rgba(249, 168, 212, .62);
+}
+
+.intro.carded .intro-film { opacity: 0; }
+.intro.carded .intro-logo,
+.intro.carded .intro-name,
+.intro.carded .intro-line { opacity: 1; transform: translateY(0); }
+.intro.carded .intro-name { transition-delay: .22s; }
+.intro.carded .intro-line { transition-delay: .42s; }
 
 .intro-skip {
   position: absolute; right: 1.4rem; bottom: 1.4rem;
@@ -63,27 +81,20 @@
 .intro.asking .intro-skip { opacity: 1; }
 .intro-skip:hover { color: #fff; border-color: rgba(248, 238, 245, .5); }
 
-/* The hand-off: the scene collapses towards the header mark and the page
-   it has been standing in front of comes up underneath. */
-.intro.landing .intro-film {
-  transform: translate(var(--ix, 0), var(--iy, 0)) scale(var(--is, .05));
-  opacity: 0;
-}
-.intro.landing .intro-name { opacity: 0; transform: translateX(-50%) translateY(-14px); }
+/* The curtain goes, and the card goes a little ahead of it: otherwise her
+   name in pink is still hanging over the hero's own name as it comes up. */
 .intro.gone { opacity: 0; pointer-events: none; }
+.intro.gone .intro-logo,
+.intro.gone .intro-name,
+.intro.gone .intro-line {
+  opacity: 0; transform: translateY(-8px);
+  transition: opacity .34s ease, transform .34s ease; transition-delay: 0s;
+}
 
 /* Nothing else floats over the opening. The class is removed on every path
    out of intro.js, and a safety timer there removes it even if one is missed. */
 body.intro-up #pai-bubble, body.intro-up #pai-panel { opacity: 0; pointer-events: none; }
 body.intro-up #pai-bubble { transition: opacity .3s ease; }
-
-/* and the mark catches light as it arrives */
-@keyframes intro-catch {
-  0%   { filter: drop-shadow(0 0 0 rgba(var(--accent-rgb), 0)); transform: scale(1); }
-  28%  { filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), .95)); transform: scale(1.14); }
-  100% { filter: drop-shadow(0 0 0 rgba(var(--accent-rgb), 0)); transform: scale(1); }
-}
-.nav-logo-mark.caught { animation: intro-catch .9s ease-out both; }
 
 /* Asked for less motion, or no room for it: the curtain never goes up. */
 @media (prefers-reduced-motion: reduce) {

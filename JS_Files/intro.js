@@ -1,9 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════════
    The opening (markup in index.html, styling in CSS_Files/intro.css)
 
-   A phoenix rises out of fire and flies into the header mark. It plays once
-   per tab session, it can be skipped at any moment, and it is skipped for
-   anyone who has asked for less motion.
+   A phoenix rises out of fire and leaves through the top of frame, and what
+   it leaves behind is the mark, a name and a line. It plays once per tab
+   session, it can be skipped at any moment, and it is skipped for anyone who
+   has asked for less motion.
 
    The page behind it has already rendered: this is a curtain, never a gate.
    Everything below is written so that the worst outcome is not seeing it -
@@ -15,9 +16,10 @@
 
   var KEY = 'mh-intro-seen';
   var WAIT = 900;        // longest anyone waits on a black screen for it
-  var NAME = 1600;       // the name arrives as the bloom falls away
-  var OFFER = 1000;      // and the way out is offered shortly after
-  var HANDOFF = 2350;    // the bird is clearing the top of frame by now
+  var OFFER = 1000;      // the way out, once it is worth offering
+  var CARD = 2450;       // the bird is clearing the top of frame by now
+  var FADE = 4350;       // long enough to read a name and a line
+  var END = 5150;
 
   var intro = document.getElementById('intro');
   if (!intro) return;
@@ -39,7 +41,6 @@
 
   var film = document.getElementById('introFilm');
   var skip = document.getElementById('introSkip');
-  var mark = document.querySelector('.nav-logo-mark');
   var timers = [], done = false;
 
   function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
@@ -51,27 +52,13 @@
     intro[fn]('pointerdown', bail);
   }
 
-  /* The ending it was made for: the scene collapses onto the header mark,
-     which catches light as it arrives, and the page comes up underneath. */
-  function fly() {
+  /* What the phoenix leaves behind: the mark in its own colours, the name,
+     the line. Then the whole curtain goes together. */
+  function card() {
     if (done || !intro) return;
-    done = true; clear(); listen(false);
-
-    try {
-      var f = film.getBoundingClientRect();
-      var m = mark ? mark.getBoundingClientRect() : null;
-      if (!m || m.width < 4) m = { left: 24, top: 22, width: 38, height: 38 };  // nav packed away
-      // the bird is about three fifths of the frame, so the frame has to end
-      // up rather larger than the mark for the bird to match it
-      intro.style.setProperty('--is', ((m.width * 1.7) / f.width).toFixed(4));
-      intro.style.setProperty('--ix', Math.round((m.left + m.width / 2) - (f.left + f.width / 2)) + 'px');
-      intro.style.setProperty('--iy', Math.round((m.top + m.height / 2) - (f.top + f.height / 2)) + 'px');
-    } catch (e) {}
-
-    intro.classList.add('landing');
-    at(430, function () { if (mark) mark.classList.add('caught'); });
-    at(500, function () { if (intro) intro.classList.add('gone'); });
-    at(1150, drop);
+    intro.classList.add('carded');
+    at(FADE - CARD, function () { if (intro) intro.classList.add('gone'); });
+    at(END - CARD, drop);
   }
 
   /* Any reason at all to stop: skipped, refused, too slow, broken. */
@@ -84,7 +71,7 @@
 
   if (!film || !film.canPlayType) { drop(); return; }
   document.body.classList.add('intro-up');     // nothing floats over the film
-  setTimeout(drop, 9000);                      // whatever happens, it ends
+  setTimeout(drop, END + 3000);                // whatever happens, it ends
   if (skip) skip.addEventListener('click', bail);
   listen(true);
 
@@ -94,11 +81,9 @@
   film.addEventListener('playing', function () {
     clearTimeout(guard);
     at(OFFER, function () { if (intro) intro.classList.add('asking'); });
-    at(NAME, function () { if (intro) intro.classList.add('titled'); });
-    at(HANDOFF, fly);
+    at(CARD, card);
   }, { once: true });
 
-  film.addEventListener('ended', fly);          // shorter clip than expected
   film.addEventListener('error', bail);
 
   try {
