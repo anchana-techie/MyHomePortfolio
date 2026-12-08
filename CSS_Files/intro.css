@@ -81,14 +81,15 @@
 .intro.asking .intro-skip { opacity: 1; }
 .intro-skip:hover { color: #fff; border-color: rgba(248, 238, 245, .5); }
 
-/* The curtain goes, and the card goes a little ahead of it: otherwise her
-   name in pink is still hanging over the hero's own name as it comes up. */
-.intro.gone { opacity: 0; pointer-events: none; }
+/* The card takes its time going. The black holds behind it while it does,
+   and only starts lifting once the name is most of the way out - otherwise
+   her name in pink hangs over the hero's own name as the page arrives. */
+.intro.gone { opacity: 0; pointer-events: none; transition: opacity .7s ease .35s; }
 .intro.gone .intro-logo,
 .intro.gone .intro-name,
 .intro.gone .intro-line {
-  opacity: 0; transform: translateY(-8px);
-  transition: opacity .34s ease, transform .34s ease; transition-delay: 0s;
+  opacity: 0; transform: translateY(-6px);
+  transition: opacity .9s ease, transform .9s ease; transition-delay: 0s;
 }
 
 /* The page does not simply turn out to have been there all along: it comes

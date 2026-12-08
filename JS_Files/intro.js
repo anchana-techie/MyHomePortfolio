@@ -18,9 +18,9 @@
   var WAIT = 900;        // longest anyone waits on a black screen for it
   var OFFER = 1000;      // the way out, once it is worth offering
   var CARD = 2450;       // the bird is clearing the top of frame by now
-  var FADE = 4350;       // long enough to read a name and a line
-  var RISE = 4600;       // the page comes up as the card goes
-  var END = 5500;        // after the page has finished arriving
+  var FADE = 4250;       // long enough to read a name and a line
+  var RISE = 5000;       // the page comes up once the name is nearly out
+  var END = 5950;        // after the page has finished arriving
 
   var intro = document.getElementById('intro');
   if (!intro) return;
