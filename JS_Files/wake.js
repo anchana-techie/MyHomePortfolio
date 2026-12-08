@@ -99,8 +99,9 @@
      point in nearly the same direction, so the cosine between them is the
      score. The threshold comes from how closely the visitor's own three
      takes agree, rather than a number picked in advance.                  */
-  var templates = null, tplThreshold = 0.78, tplRms = 0;
+  var templates = null, tplThreshold = 0.78, tplRms = 0, tplNuis = null, tplStale = false;
   var TPL_FLOOR = 0.70;          // below this, ordinary talk starts to match
+  var TPL_V = 2;
 
   function unit(v) {
     var n = 0, i;
@@ -118,23 +119,47 @@
   }
   function cos(a, b) { var d = 0; for (var i = 0; i < a.length; i++) d += a[i] * b[i]; return d; }
 
+  /* Any two pieces of speech point in much the same direction, which is why a
+     sentence that is not the phrase could still score highly. The direction
+     that ordinary talk has in common is measured during teaching and taken
+     out of both sides before they are compared, leaving what is particular to
+     this phrase in this voice. */
+  function project(v) {
+    if (!tplNuis) return v;
+    var d = cos(v, tplNuis), out = new Float32Array(v.length), i;
+    for (i = 0; i < v.length; i++) out[i] = v[i] - d * tplNuis[i];
+    return unit(out);
+  }
+  function meanOf(list) {
+    var out = new Float32Array(TPL_WINDOW * EMB_SIZE), i, j;
+    for (i = 0; i < list.length; i++)
+      for (j = 0; j < out.length; j++) out[j] += list[i][j];
+    return unit(out);
+  }
+
   function loadTemplates() {
     if (templates) return templates;
     try {
       var raw = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || 'null');
-      if (raw && raw.v === 1 && raw.w === TPL_WINDOW && raw.t && raw.t.length) {
-        templates = raw.t.map(function (a) { return Float32Array.from(a); });
-        // the floor applies to a stored bar too, so takes recorded under an
-        // older, looser rule are tightened without having to be taught again
-        tplThreshold = Math.max(TPL_FLOOR, raw.thr || tplThreshold);
-        tplRms = raw.rms || 0;
+      if (raw && raw.w === TPL_WINDOW && raw.t && raw.t.length) {
+        if (raw.v === TPL_V && raw.n) {
+          templates = raw.t.map(function (a) { return Float32Array.from(a); });
+          tplNuis = Float32Array.from(raw.n);
+          tplThreshold = Math.max(TPL_FLOOR, raw.thr || tplThreshold);
+          tplRms = raw.rms || 0;
+        } else {
+          // taught before the phrase was measured against ordinary speech, so
+          // its bar cannot be trusted: it has to be taught again
+          tplStale = true;
+        }
       }
     } catch (e) {}
     return templates;
   }
   function taught() { return !!loadTemplates(); }
+  function stale() { loadTemplates(); return tplStale; }
   function forget() {
-    templates = null;
+    templates = null; tplNuis = null; tplStale = false;
     try { localStorage.removeItem(TEMPLATE_KEY); } catch (e) {}
   }
   // the loudest run of embeddings in a take is the phrase itself, with the
@@ -220,7 +245,7 @@
         for (q = recent.length - TPL_WINDOW; q < recent.length; q++) loud += recent[q].rms;
         loud /= TPL_WINDOW;
         if (tplRms && loud < tplRms * 0.3) { hot = 0; if (cfg.onScore) cfg.onScore(0); busy = false; return; }
-        var now = vecOf(recent, recent.length - TPL_WINDOW);
+        var now = project(vecOf(recent, recent.length - TPL_WINDOW));
         for (var t = 0; t < templates.length; t++) score = Math.max(score, cos(now, templates[t]));
       } else {
         if (embLen < EMB_WINDOW) { busy = false; return; }
@@ -326,31 +351,53 @@
         say('got', vecs.length, takes);
         await sleep(500);
       }
+
+      // A few seconds of ordinary talk. This is what the phrase has to beat,
+      // and the reason the bar can be set honestly rather than guessed.
+      say('talk', takes, takes);
+      await sleep(700);
+      capture = [];
+      say('talking', takes, takes);
+      await sleep(4500);
+      var chat = capture || []; capture = null;
+      for (var c = 0; c + TPL_WINDOW <= chat.length; c++) notIt.push(vecOf(chat, c));
       // how closely the takes agree sets the bar for everything heard later
       var worst = 1;
       for (var a = 0; a < vecs.length; a++)
         for (var b = a + 1; b < vecs.length; b++) worst = Math.min(worst, cos(vecs[a], vecs[b]));
       if (worst < 0.45) throw new Error('inconsistent');
 
-      // The bar goes between the two: comfortably under how well the takes
-      // agree with each other, and clear of the best score anything else in
-      // the room managed. Set from the takes alone it sat low enough for
-      // ordinary talk to reach it.
-      var noiseTop = 0, n, m;
-      for (n = 0; n < notIt.length; n++)
-        for (m = 0; m < vecs.length; m++) noiseTop = Math.max(noiseTop, cos(notIt[n], vecs[m]));
-      var thr = Math.max(TPL_FLOOR, noiseTop + 0.05, worst - 0.03);
-      thr = Math.min(0.95, thr);
+      // Take out what all of it has in common, then measure again: the gap
+      // between the phrase and everything else is what sets the bar.
+      var n, m;
+      tplNuis = notIt.length ? meanOf(notIt) : null;
+      var keep = vecs.map(project), other = notIt.map(project);
+
+      worst = 1;
+      for (n = 0; n < keep.length; n++)
+        for (m = n + 1; m < keep.length; m++) worst = Math.min(worst, cos(keep[n], keep[m]));
+      var noiseTop = 0;
+      for (n = 0; n < other.length; n++)
+        for (m = 0; m < keep.length; m++) noiseTop = Math.max(noiseTop, cos(other[n], keep[m]));
+
+      // The bar sits in the gap, nearer the speech end of it: a phrase said
+      // later never matches as closely as the three takes match each other,
+      // so pinning the bar to their agreement would shut it out.
+      var thr = worst - noiseTop > 0.1
+        ? Math.max(TPL_FLOOR, noiseTop + 0.4 * (worst - noiseTop))
+        : Math.max(TPL_FLOOR, (worst + noiseTop) / 2);
+      thr = Math.min(0.96, thr);
       var rms = said.reduce(function (x, y) { return x + y; }, 0) / (said.length || 1);
 
-      templates = vecs; tplThreshold = thr; tplRms = rms;
+      templates = keep; tplThreshold = thr; tplRms = rms; tplStale = false;
       try {
         localStorage.setItem(TEMPLATE_KEY, JSON.stringify({
-          v: 1, w: TPL_WINDOW, thr: thr, rms: rms,
-          t: vecs.map(function (v) { return Array.prototype.slice.call(v); })
+          v: TPL_V, w: TPL_WINDOW, thr: thr, rms: rms,
+          n: Array.prototype.slice.call(tplNuis),
+          t: keep.map(function (v) { return Array.prototype.slice.call(v); })
         }));
       } catch (e) {}
-      return { takes: vecs.length, threshold: thr, agreement: worst, noise: noiseTop };
+      return { takes: keep.length, threshold: thr, agreement: worst, noise: noiseTop, margin: worst - noiseTop };
     } finally {
       levelCb = null; capture = null; stop();
     }
@@ -369,7 +416,7 @@
   window.WakeWord = {
     start: start, stop: stop, enroll: enroll, available: available,
     running: function () { return on; },
-    taught: taught, forget: forget,
+    taught: taught, stale: stale, forget: forget,
     mode: function () { return mode; },
     threshold: function () { return cfg.threshold || tplThreshold; },
     loaded: function () { return loadedModel; }

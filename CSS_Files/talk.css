@@ -216,7 +216,7 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
 @media (min-width: 1250px) and (min-height: 600px) {
   .talk .personal-intro { font-size: 1rem; max-width: 100ch; margin-bottom: .9rem; }
   .talk-stage { gap: 2rem; }
-  .talk-orbwrap { max-height: 520px; }
+  .talk-orbwrap { max-height: 680px; }
   .talk-langs button { font-size: .9rem; padding: .42rem 1rem; }
   .talk-suggest button { font-size: .9rem; padding: .5rem 1.05rem; }
   .talk-status { font-size: 1.22rem; }
@@ -244,7 +244,19 @@ nav ul a .nav-mic { display: inline-block; width: .8em; height: .8em; margin-rig
   /* the site wrap caps at 1080px, which wastes the sides on this page only */
   #page-talk .wrap { max-width: min(1560px, 96vw); }
   .talk { max-width: 100%; }
-  .talk-stage { grid-template-columns: minmax(200px, .72fr) minmax(300px, 1.05fr) minmax(300px, 1.1fr); gap: 1.8rem; }
+  /* the middle column takes the lion's share: the phoenix is the page */
+  .talk-stage { grid-template-columns: minmax(190px, .62fr) minmax(340px, 1.5fr) minmax(280px, .95fr); gap: 1.8rem; }
+  /* the chips and buttons that moved here sit at the top and the foot of the
+     column, with the cards taking whatever is between them */
+  .talk-files .talk-langs { justify-content: flex-start; flex: 0 0 auto; }
+  .talk-files .talk-modes { justify-content: flex-start; flex: 0 0 auto; margin-top: auto; padding-top: .5rem; }
+  .talk-files .talk-files-list { flex: 1 1 auto; }
+  /* denser here than they were under the orb: the column is narrower, and
+     every line they save is a line the phoenix gets */
+  .talk-files .talk-langs { gap: .35rem; }
+  .talk-files .talk-langs button { font-size: .78rem; padding: .3rem .7rem; }
+  .talk-files .talk-modes { gap: .35rem; }
+  .talk-files .talk-mode, .talk-files .talk-wake { font-size: .72rem; padding: .28rem .6rem; }
   .talk-files { display: flex; flex-direction: column; gap: .7rem; min-height: 0; text-align: left; }
   .talk-files-empty { display: block; }
   .talk-files-list:not(:empty) + .talk-files-empty { display: none; }

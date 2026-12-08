@@ -29,6 +29,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var els = {
     orb: $('talkOrb'), art: $('talkArt'), wake: $('talkWake'), teach: $('talkTeach'), cards: $('talkCards'),
+    files: $('talkFiles'), filesHead: document.querySelector('.talk-files-head'),
+    side: document.querySelector('.talk-side'), orbwrap: document.querySelector('.talk-orbwrap'),
+    modes: document.querySelector('.talk-modes'), langs: $('talkLangs'),
     interview: $('talkInterview'), status: $('talkStatus'), hint: $('talkHint'),
     log: $('talkLog'), langs: $('talkLangs'), suggest: $('talkSuggest'),
     consent: $('talkConsent'), contact: $('talkContact'), unavailable: $('talkUnavailable'),
@@ -684,7 +687,8 @@
     if (state === 'idle') setState('idle');     // the status line follows the phrase
     if (els.teach) {
       els.teach.hidden = !(window.WakeWord && window.WakeWord.available()) || teaching;
-      els.teach.textContent = (window.WakeWord && window.WakeWord.taught())
+      var W = window.WakeWord;
+      els.teach.textContent = (W && (W.taught() || W.stale()))
         ? '\ud83d\udd01 Teach \u201cHey Gwen\u201d again' : '\ud83c\udfa7 Teach it \u201cHey Gwen\u201d';
     }
   }
@@ -751,13 +755,21 @@
           step === 'ready' ? 'Get ready\u2026 (' + i + ' of ' + n + ')' :
           step === 'listening' ? 'Say \u201cHey Gwen\u201d now (' + i + ' of ' + n + ')' :
           step === 'got' ? 'Got it (' + i + ' of ' + n + ')' :
+          step === 'talk' ? 'Now a few seconds of ordinary talk, so it learns what to ignore\u2026' :
+          step === 'talking' ? 'Say anything at all \u2014 anything except \u201cHey Gwen\u201d' :
           step === 'again' ? 'That was too quiet \u2014 once more, a little louder.' : '';
       }
-    }).then(function () {
+    }).then(function (r) {
       teaching = false; wakeOff = false;
       try { localStorage.setItem('gwen-wake', 'on'); } catch (e) {}
       WAKE_PHRASE = 'Hey Gwen';
       startWake();
+      // how far the phrase sat above ordinary speech is worth saying out loud:
+      // a thin margin is why it would start on its own
+      if (r && r.margin < 0.12) setTimeout(function () {
+        els.hint.textContent = '\u201cHey Gwen\u201d came out close to your ordinary speech. ' +
+          'If it starts on its own, teach it again somewhere quieter, saying it more sharply.';
+      }, 2200);
     }).catch(function (err) {
       teaching = false;
       var m = err && err.message, name = err && err.name;
@@ -873,9 +885,28 @@
     if (document.hidden) stopWake(); else if (page.classList.contains('active')) armWake();
   });
 
+  /* Where there are three columns, the language chips and the mode buttons
+     move into the left one. They are settings, not part of the call, and
+     taking them out of the middle hands their height to the phoenix - about
+     110px of it. Narrow screens have no left column, so they go back. */
+  var threeUp = null;
+  function relayout() {
+    var wide = matchMedia('(min-width: 1250px) and (min-height: 600px)').matches;
+    if (wide === threeUp || !els.files || !els.side) return;
+    threeUp = wide;
+    if (wide) {
+      els.files.insertBefore(els.langs, els.filesHead);
+      els.files.appendChild(els.modes);
+    } else {
+      els.side.insertBefore(els.langs, els.orbwrap);
+      els.side.insertBefore(els.modes, els.hint);
+    }
+  }
+
   // On a wide screen the page is sized to the window so nothing scrolls but the
   // transcript. Narrow or short screens keep the normal stacked, scrolling page.
   function fitPage(on) {
+    relayout();
     var wide = matchMedia('(min-width: 950px) and (min-height: 600px)').matches;
     document.body.classList.toggle('talk-fixed', !!on && wide);
     if (!on || !wide) { root.style.removeProperty('--talk-h'); return; }
