@@ -160,14 +160,14 @@ The chat bubble shares the 9999 layer, so `body.intro-up` hides it while the ope
 
 ```
 ffmpeg -i raw.mp4 -filter_complex "[0:v]trim=start_frame=4:end_frame=72,setpts=PTS-STARTPTS,\
-drawbox=x=1060:y=540:w=220:h=180:color=black:t=fill,\
+delogo=x=1133:y=573:w=54:h=54,\
 curves=all='0/0 0.07/0.0 0.5/0.53 1/1',eq=contrast=1.12:saturation=1.16:gamma=0.97,\
 scale=1178:662,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,scale=2560:1440,\
 zoompan=z='1+0.12*on/68':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,\
 fade=t=in:st=0:d=0.25[v]" -map "[v]" -an -c:v libx264 -crf 20 -preset slow out.mp4
 ```
 
-The `drawbox` blanks the generator's watermark. The scale-then-pad before the zoom is what gives the push-in room to move without clipping the wings — the raw clip fills the frame from the moment the bird forms.
+`delogo` removes the generator's watermark, which measures 48x48 at (1136, 576) in the raw frame. Painting it out with a black box instead leaves a 178x144 hole that every passing ember vanishes into — obvious against a clip this full of them, and the first thing anyone notices. Measure the mark before covering it: `delogo` interpolates from the border of its box, so the box wants to be tight. The scale-then-pad before the zoom is what gives the push-in room to move without clipping the wings — the raw clip fills the frame from the moment the bird forms.
 
 ## Talk to Me (live voice assistant)
 
