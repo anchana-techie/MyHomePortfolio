@@ -99,7 +99,8 @@
      point in nearly the same direction, so the cosine between them is the
      score. The threshold comes from how closely the visitor's own three
      takes agree, rather than a number picked in advance.                  */
-  var templates = null, tplThreshold = 0.78;
+  var templates = null, tplThreshold = 0.78, tplRms = 0;
+  var TPL_FLOOR = 0.70;          // below this, ordinary talk starts to match
 
   function unit(v) {
     var n = 0, i;
@@ -123,7 +124,10 @@
       var raw = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || 'null');
       if (raw && raw.v === 1 && raw.w === TPL_WINDOW && raw.t && raw.t.length) {
         templates = raw.t.map(function (a) { return Float32Array.from(a); });
-        tplThreshold = raw.thr || tplThreshold;
+        // the floor applies to a stored bar too, so takes recorded under an
+        // older, looser rule are tightened without having to be taught again
+        tplThreshold = Math.max(TPL_FLOOR, raw.thr || tplThreshold);
+        tplRms = raw.rms || 0;
       }
     } catch (e) {}
     return templates;
@@ -210,6 +214,12 @@
       var score = 0;
       if (mode === 'voice') {
         if (recent.length < TPL_WINDOW) { busy = false; return; }
+        // something has to have been said: quiet background can drift into a
+        // match on shape alone, and a spoken phrase never arrives this softly
+        var loud = 0, q;
+        for (q = recent.length - TPL_WINDOW; q < recent.length; q++) loud += recent[q].rms;
+        loud /= TPL_WINDOW;
+        if (tplRms && loud < tplRms * 0.3) { hot = 0; if (cfg.onScore) cfg.onScore(0); busy = false; return; }
         var now = vecOf(recent, recent.length - TPL_WINDOW);
         for (var t = 0; t < templates.length; t++) score = Math.max(score, cos(now, templates[t]));
       } else {
@@ -220,7 +230,7 @@
       }
       if (cfg.onScore) cfg.onScore(score);
       hot = score >= cfg.threshold ? hot + 1 : 0;
-      if (hot >= (mode === 'voice' ? 2 : 1) && Date.now() > cooldownUntil) {
+      if (hot >= (mode === 'voice' ? 3 : 1) && Date.now() > cooldownUntil) {
         hot = 0;
         cooldownUntil = Date.now() + (cfg.cooldownMs || 3000);
         melLen = 0; embLen = 0; rawLen = 0; recent = [];   // don't fire twice on one phrase
@@ -290,7 +300,7 @@
     try {
       say('warming', 0, takes);
       await waitFor(function () { return recent.length >= TPL_WINDOW; }, 12000);
-      var vecs = [], tries = 0;
+      var vecs = [], notIt = [], said = [], tries = 0;
       while (vecs.length < takes) {
         if (++tries > takes + 3) throw new Error('quiet');
         say('ready', vecs.length + 1, takes);
@@ -303,6 +313,15 @@
         got.forEach(function (g) { if (g.rms > peak) peak = g.rms; });
         var at = bestRun(got);
         if (at < 0 || peak < 0.012) { say('again', vecs.length + 1, takes); await sleep(900); continue; }
+        var loud = 0, q;
+        for (q = at; q < at + TPL_WINDOW; q++) loud += got[q].rms;
+        said.push(loud / TPL_WINDOW);
+        // everything in the take that was not the phrase: the room, the breath
+        // before it, the silence after. The bar has to sit above all of it.
+        for (q = 0; q + TPL_WINDOW <= got.length; q++) {
+          if (q + TPL_WINDOW > at && q < at + TPL_WINDOW) continue;
+          notIt.push(vecOf(got, q));
+        }
         vecs.push(vecOf(got, at));
         say('got', vecs.length, takes);
         await sleep(500);
@@ -312,15 +331,26 @@
       for (var a = 0; a < vecs.length; a++)
         for (var b = a + 1; b < vecs.length; b++) worst = Math.min(worst, cos(vecs[a], vecs[b]));
       if (worst < 0.45) throw new Error('inconsistent');
-      var thr = Math.max(0.55, Math.min(0.92, worst - 0.05));
-      templates = vecs; tplThreshold = thr;
+
+      // The bar goes between the two: comfortably under how well the takes
+      // agree with each other, and clear of the best score anything else in
+      // the room managed. Set from the takes alone it sat low enough for
+      // ordinary talk to reach it.
+      var noiseTop = 0, n, m;
+      for (n = 0; n < notIt.length; n++)
+        for (m = 0; m < vecs.length; m++) noiseTop = Math.max(noiseTop, cos(notIt[n], vecs[m]));
+      var thr = Math.max(TPL_FLOOR, noiseTop + 0.05, worst - 0.03);
+      thr = Math.min(0.95, thr);
+      var rms = said.reduce(function (x, y) { return x + y; }, 0) / (said.length || 1);
+
+      templates = vecs; tplThreshold = thr; tplRms = rms;
       try {
         localStorage.setItem(TEMPLATE_KEY, JSON.stringify({
-          v: 1, w: TPL_WINDOW, thr: thr,
+          v: 1, w: TPL_WINDOW, thr: thr, rms: rms,
           t: vecs.map(function (v) { return Array.prototype.slice.call(v); })
         }));
       } catch (e) {}
-      return { takes: vecs.length, threshold: thr, agreement: worst };
+      return { takes: vecs.length, threshold: thr, agreement: worst, noise: noiseTop };
     } finally {
       levelCb = null; capture = null; stop();
     }
@@ -341,6 +371,7 @@
     running: function () { return on; },
     taught: taught, forget: forget,
     mode: function () { return mode; },
+    threshold: function () { return cfg.threshold || tplThreshold; },
     loaded: function () { return loadedModel; }
   };
 })();

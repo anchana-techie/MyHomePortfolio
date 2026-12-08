@@ -654,7 +654,9 @@
      is read here, scored here, and nothing leaves the browser until it fires.
      It is off until a visitor turns it on, and the choice is remembered. */
   var wakeOff = true, wakeBusy = false, teaching = false,
-      wakeDebug = /[?&]wake=debug/.test(location.search);
+      wakeDebug = /[?&]wake=debug/.test(location.search),
+      // ?wake=0.84 tries a stricter or looser bar without teaching it again
+      wakeBar = parseFloat((location.search.match(/[?&]wake=(0?\.\d+)/) || [])[1]);
   try { wakeOff = localStorage.getItem('gwen-wake') !== 'on'; } catch (e) {}
   // The first file that loads wins. Drop a trained hey_gwen.onnx into
   // Models/wake/ and the phrase changes on its own, with nothing else to edit;
@@ -696,8 +698,13 @@
     window.WakeWord.start({
       models: WAKE_MODELS,
       cooldownMs: 3000,
+      threshold: isNaN(wakeBar) ? undefined : wakeBar,
       onWake: function () { wakeHint(true, 'Heard you \u2014 starting\u2026'); stopWake(); start(); },
-      onScore: function (v) { if (wakeDebug) wakeHint(true, WAKE_PHRASE + ' score: ' + v.toFixed(3)); },
+      onScore: function (v) {
+        if (!wakeDebug) return;
+        wakeHint(true, WAKE_PHRASE + ' ' + v.toFixed(3) + ' / ' + window.WakeWord.threshold().toFixed(2) +
+          ' (' + window.WakeWord.mode() + ')');
+      },
       onError: function (err) { if (window.console) console.debug('[Gwen] wake error:', err); }
     }).then(function () { wakeBusy = false; WAKE_PHRASE = phraseNow(); wakeHint(true); })
       .catch(function (err) {
@@ -841,13 +848,23 @@
   });
   if (els.openChat) els.openChat.addEventListener('click', function () { var b = document.getElementById('pai-bubble'); if (b) b.click(); });
 
-  // stop when the visitor leaves this page or the tab
-  var page = document.getElementById('page-talk');
+  // Leaving this page does not end the conversation. Gwen's own cards link
+  // to other pages of the site, so following one and coming back is part of
+  // talking to her; the call only drops if the visitor stays away.
+  var page = document.getElementById('page-talk'), away = 0, AWAY_MS = 5 * 60 * 1000;
   new MutationObserver(function () {
     var on = page.classList.contains('active');
     root.classList.toggle('is-visible', on);
     if (on && window.TalkPhoenix) window.TalkPhoenix.load();
-    if (on) armWake(); else { stopWake(); stop(); }
+    clearTimeout(away); away = 0;
+    // coming back to a call still running: put the page back the way it was
+    if (on && state !== 'idle' && state !== 'ended' && state !== 'error') setState(state);
+    if (on) armWake();
+    else {
+      stopWake();
+      if (state === 'idle' || state === 'ended' || state === 'error') stop();
+      else away = setTimeout(function () { away = 0; stop(); }, AWAY_MS);
+    }
     fitPage(on);
   }).observe(page, { attributes: true, attributeFilter: ['class'] });
   root.classList.toggle('is-visible', page.classList.contains('active'));
