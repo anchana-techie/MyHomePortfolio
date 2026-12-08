@@ -19,13 +19,14 @@
   var OFFER = 1000;      // the way out, once it is worth offering
   var CARD = 2450;       // the bird is clearing the top of frame by now
   var FADE = 4350;       // long enough to read a name and a line
-  var END = 5150;
+  var RISE = 4600;       // the page comes up as the card goes
+  var END = 5500;        // after the page has finished arriving
 
   var intro = document.getElementById('intro');
   if (!intro) return;
 
   function drop() {
-    document.body.classList.remove('intro-up');
+    document.body.classList.remove('intro-up', 'intro-hold', 'intro-reveal');
     if (intro && intro.parentNode) intro.parentNode.removeChild(intro);
     intro = null;
   }
@@ -58,6 +59,7 @@
     if (done || !intro) return;
     intro.classList.add('carded');
     at(FADE - CARD, function () { if (intro) intro.classList.add('gone'); });
+    at(RISE - CARD, function () { document.body.classList.add('intro-reveal'); });
     at(END - CARD, drop);
   }
 
@@ -65,13 +67,17 @@
   function bail() {
     if (done || !intro) return;
     done = true; clear(); listen(false);
+    // the page is brought back while the curtain is still opaque, so there is
+    // nothing to see in the switch
+    document.body.classList.remove('intro-hold');
     intro.classList.add('gone');
     at(320, drop);
   }
 
   if (!film || !film.canPlayType) { drop(); return; }
-  document.body.classList.add('intro-up');     // nothing floats over the film
   setTimeout(drop, END + 3000);                // whatever happens, it ends
+  document.body.classList.add('intro-up');     // nothing floats over the film
+  document.body.classList.add('intro-hold');   // and the page waits its turn
   if (skip) skip.addEventListener('click', bail);
   listen(true);
 

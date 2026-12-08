@@ -91,6 +91,14 @@
   transition: opacity .34s ease, transform .34s ease; transition-delay: 0s;
 }
 
+/* The page does not simply turn out to have been there all along: it comes
+   up as the card leaves, so the hand-off is one movement rather than a veil
+   being lifted off something already finished. Only ever applied by
+   intro.js, which removes it on every path out - and if this stylesheet
+   never loads, the page is visible anyway. */
+body.intro-hold > *:not(.intro) { opacity: 0; }
+body.intro-reveal > *:not(.intro) { opacity: 1; transition: opacity .8s ease; }
+
 /* Nothing else floats over the opening. The class is removed on every path
    out of intro.js, and a safety timer there removes it even if one is missed. */
 body.intro-up #pai-bubble, body.intro-up #pai-panel { opacity: 0; pointer-events: none; }
