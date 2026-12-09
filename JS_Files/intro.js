@@ -22,7 +22,10 @@
   var WAIT = 900;        // longest anyone waits on a black screen for it
   var OFFER = 1000;      // the way out, once it is worth offering
   var LEAD = 400;        // the card starts just before the film runs out
-  var AFTER_CARD = 1800; // read the name, then it begins to go
+  // The name is not up when the card is: it waits .22s and then takes .7s to
+  // arrive, so it lands .92s after the class goes on. Two full seconds of it
+  // standing still are measured from there, not from the start of the card.
+  var AFTER_CARD = 920 + 2000;
   var AFTER_FADE = 750;  // the page waits for the name to be nearly out
   var AFTER_RISE = 950;  // and then takes this long to arrive
   var CARD = 2450, FADE = 4250, RISE = 5000, END = 5950;   // until measured

@@ -152,7 +152,9 @@ A phoenix rises out of fire and leaves through the top of frame, and what it lea
 
 **Two films.** A portrait phone gets `phoenix_tall` (720x1280, 3.75s) and everything else gets `phoenix_intro` (1024x576, 2.83s), chosen by a `media` attribute on the `<source>` elements — no JavaScript, and a browser that ignores the attribute simply falls back to the landscape one. The landscape film is a quarter of the screen tall on a phone and cannot be cropped to fill it: at full spread the wings reach x=3..1020 of 1024, so they are already touching the frame edges. The portrait film fills the screen instead.
 
-Because the two run almost a second apart, the beats are measured from whichever film is playing rather than written down: the card lands `LEAD` before the film ends and everything after follows at a fixed distance. That puts the opening at about 5.9s on a desktop and 6.8s on a phone.
+Because the two run almost a second apart, the beats are measured from whichever film is playing rather than written down: the card lands `LEAD` before the film ends and everything after follows at a fixed distance. That puts the opening at about 7.0s on a desktop and 8.0s on a phone.
+
+`AFTER_CARD` is written as `920 + 2000` rather than a single number because the two parts mean different things. The name is not up when the card class goes on — it waits .22s and then takes .7s to arrive — so the 920 is the time it takes to land and the 2000 is how long it then stands still. Both devices get the same two seconds, measured on screen. If the opening needs shortening, `LEAD` is the lever: raising it starts the card while the bird is still clearing the frame and takes the same amount off both.
 
 The portrait clip was generated at 360x640 and is upscaled with lanczos and a light unsharp, which beats what a browser does but cannot add detail; re-exporting that generation at 720x1280 and dropping it in would be a straight improvement, with nothing in the code to change. The original clip: (1024x576, 2.83s, 899KB as webm and 1.3MB as mp4, no audio track — a splash with sound would be blocked by the browser anyway).
 
