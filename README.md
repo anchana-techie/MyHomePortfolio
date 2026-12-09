@@ -164,6 +164,8 @@ The run of it, timed from the moment the film starts playing: skip offered at 1.
 
 The chat bubble shares the 9999 layer, so `body.intro-up` hides it while the opening runs; that class is removed on every exit path.
 
+`tests/intro_check.py` exists because two things here broke silently: the skip button lost its styling and the card lost the rules that reveal it, both times because a stylesheet edit cut between two markers and took the rules in between with it. The test asserts what is on screen rather than what the code does — the right film for the device, the name and logo and line actually visible when the card is up, the skip actually styled, and the page at full opacity after a normal run, a skip, a reduced-motion visit and a blocked video. Run it against a local server on port 5500.
+
 **Changing the clip:** keep the background pure black and the subject off the bottom-right corner, drop any audio track, and aim for under about 3 seconds. The grade and crop that produced the current one:
 
 ```

@@ -58,6 +58,11 @@
 }
 
 .intro.carded .intro-film { opacity: 0; }
+.intro.carded .intro-logo,
+.intro.carded .intro-name,
+.intro.carded .intro-line { opacity: 1; transform: translateY(0); }
+.intro.carded .intro-name { transition-delay: .22s; }
+.intro.carded .intro-line { transition-delay: .42s; }
 
 .intro-skip {
   position: absolute; right: 1.4rem; bottom: 1.4rem;
