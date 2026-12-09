@@ -148,7 +148,13 @@ requirements.txt           backend packages (Render)
 
 ## The opening
 
-A phoenix rises out of fire and leaves through the top of frame, and what it leaves behind is the mark, her name and a line. `CSS_Files/intro.css` and `JS_Files/intro.js`, with the clip in `Animation/intro/` (1024x576, 2.83s, 899KB as webm and 1.3MB as mp4, no audio track — a splash with sound would be blocked by the browser anyway).
+A phoenix rises out of fire and leaves through the top of frame, and what it leaves behind is the mark, her name and a line. `CSS_Files/intro.css` and `JS_Files/intro.js`, with the clips in `Animation/intro/`.
+
+**Two films.** A portrait phone gets `phoenix_tall` (720x1280, 3.75s) and everything else gets `phoenix_intro` (1024x576, 2.83s), chosen by a `media` attribute on the `<source>` elements — no JavaScript, and a browser that ignores the attribute simply falls back to the landscape one. The landscape film is a quarter of the screen tall on a phone and cannot be cropped to fill it: at full spread the wings reach x=3..1020 of 1024, so they are already touching the frame edges. The portrait film fills the screen instead.
+
+Because the two run almost a second apart, the beats are measured from whichever film is playing rather than written down: the card lands `LEAD` before the film ends and everything after follows at a fixed distance. That puts the opening at about 5.9s on a desktop and 6.8s on a phone.
+
+The portrait clip was generated at 360x640 and is upscaled with lanczos and a light unsharp, which beats what a browser does but cannot add detail; re-exporting that generation at 720x1280 and dropping it in would be a straight improvement, with nothing in the code to change. The original clip: (1024x576, 2.83s, 899KB as webm and 1.3MB as mp4, no audio track — a splash with sound would be blocked by the browser anyway).
 
 **It is a curtain, not a gate.** The page renders behind it from the first byte; the overlay only sits on top. Every path out ends the same way, with the curtain gone: it plays once per tab session (`sessionStorage`), any key or click skips it, a Skip button appears after a second, anyone who has asked for less motion never sees it, and if the clip has not started playing within 900ms the whole thing is abandoned rather than making someone watch a black screen. A 9-second timer removes it even if something unforeseen goes wrong.
 

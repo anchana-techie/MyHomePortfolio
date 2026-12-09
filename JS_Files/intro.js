@@ -15,12 +15,17 @@
   'use strict';
 
   var KEY = 'mh-intro-seen';
+  /* The phone gets a taller film than the desktop does, and it runs almost a
+     second longer, so the beats are measured from whichever one is playing
+     rather than written down here. The card lands as the bird clears the
+     top, and everything after it follows at a fixed distance. */
   var WAIT = 900;        // longest anyone waits on a black screen for it
   var OFFER = 1000;      // the way out, once it is worth offering
-  var CARD = 2450;       // the bird is clearing the top of frame by now
-  var FADE = 4250;       // long enough to read a name and a line
-  var RISE = 5000;       // the page comes up once the name is nearly out
-  var END = 5950;        // after the page has finished arriving
+  var LEAD = 400;        // the card starts just before the film runs out
+  var AFTER_CARD = 1800; // read the name, then it begins to go
+  var AFTER_FADE = 750;  // the page waits for the name to be nearly out
+  var AFTER_RISE = 950;  // and then takes this long to arrive
+  var CARD = 2450, FADE = 4250, RISE = 5000, END = 5950;   // until measured
 
   var intro = document.getElementById('intro');
   if (!intro) return;
@@ -75,7 +80,7 @@
   }
 
   if (!film || !film.canPlayType) { drop(); return; }
-  setTimeout(drop, END + 3000);                // whatever happens, it ends
+  setTimeout(drop, 12000);                     // whatever happens, it ends
   document.body.classList.add('intro-up');     // nothing floats over the film
   document.body.classList.add('intro-hold');   // and the page waits its turn
   if (skip) skip.addEventListener('click', bail);
@@ -86,6 +91,13 @@
 
   film.addEventListener('playing', function () {
     clearTimeout(guard);
+    var d = film.duration;
+    if (d && isFinite(d) && d > 1) {
+      CARD = Math.max(1200, Math.round(d * 1000) - LEAD);
+      FADE = CARD + AFTER_CARD;
+      RISE = FADE + AFTER_FADE;
+      END = RISE + AFTER_RISE;
+    }
     at(OFFER, function () { if (intro) intro.classList.add('asking'); });
     at(CARD, card);
   }, { once: true });
