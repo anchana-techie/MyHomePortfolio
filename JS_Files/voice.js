@@ -205,6 +205,25 @@
     });
   }
 
+  // Render lets a free service fall asleep after a quiet spell, and the first
+  // request then has to wait for it to get back up. A fetch that fails outright
+  // here is almost always that, so wait and ask again instead of giving up.
+  var WAKE_WAITS = [3000, 6000, 10000, 15000, 20000, 25000], lastPoke = 0;
+  function pokeBackend() {
+    if (Date.now() - lastPoke < 60000) return Promise.resolve(null);
+    lastPoke = Date.now();
+    return getJSON(BACKEND + '/voice/health').catch(function () { return null; });
+  }
+  function tokenWhenAwake(failedToken, n) {
+    return getToken(failedToken).catch(function (err) {
+      var i = n || 0;
+      if (i >= WAKE_WAITS.length) { try { err.stage = 'token'; } catch (e) {} throw err; }
+      setState('connecting', 'Waking the assistant\u2026');
+      return new Promise(function (go) { setTimeout(go, WAKE_WAITS[i]); })
+        .then(function () { return tokenWhenAwake(failedToken, i + 1); });
+    });
+  }
+
   /* ------------------------------------------------------------- audio out */
   function b64ToF32(b64) {
     var bin = atob(b64), n = bin.length >> 1, out = new Float32Array(n);
@@ -807,7 +826,7 @@
     outGain.connect(outAnalyser); outAnalyser.connect(outCtx.destination);
     outCtx.resume();
 
-    var tokenP = getToken(null);
+    var tokenP = tokenWhenAwake(null, 0);
     var sdkP = sdk ? Promise.resolve(sdk) : import(SDK_URL).then(function (m) { sdk = m; return m; });
     Promise.all([tokenP, sdkP, startMic()]).then(function (r) {
       var info = r[0];
@@ -825,6 +844,7 @@
       if (name === 'NotAllowedError' || name === 'SecurityError') fail('Microphone access was blocked. Allow the microphone for this site, then tap the orb again.');
       else if (name === 'NotFoundError') fail('No microphone found on this device.');
       else if (err && /did not load|Failed to fetch dynamically|import/i.test(String(err.message))) fail('Couldn’t load the voice library. Check your connection, or use the text chat.');
+      else if (err && err.stage === 'token') fail('Couldn\u2019t reach the voice service \u2014 it may still be waking up. Give it a few seconds and tap again, or use the text chat.');
       else fail('The voice connection failed. Please try again, or use the text chat.');
     });
   }
@@ -871,7 +891,7 @@
     clearTimeout(away); away = 0;
     // coming back to a call still running: put the page back the way it was
     if (on && state !== 'idle' && state !== 'ended' && state !== 'error') setState(state);
-    if (on) armWake();
+    if (on) { if (state === 'idle' || state === 'ended' || state === 'error') pokeBackend(); armWake(); }
     else {
       stopWake();
       if (state === 'idle' || state === 'ended' || state === 'error') stop();
@@ -916,9 +936,9 @@
   window.addEventListener('resize', function () { fitPage(page.classList.contains('active')); });
 
   // is voice set up on the server?
-  getJSON(BACKEND + '/voice/health').then(function (j) {
+  pokeBackend().then(function (j) {
     if (j && j.enabled === false) { els.stage.hidden = true; els.unavailable.hidden = false; }
-  }).catch(function () {});
+  });
 
   if (window.TalkPhoenix) window.TalkPhoenix.mount(els.art);
 
